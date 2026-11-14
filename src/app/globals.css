@@ -540,6 +540,14 @@ input[type="number"] {
   scrollbar-color: color-mix(in srgb, var(--muted-foreground) 40%, transparent) transparent;
 }
 
+/* Sideways-swipe chip rows: no scrollbar (the global styling above makes it permanent on Android) */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* Edge / IE - autohiding scrollbar */
 body {
   -ms-overflow-style: -ms-autohiding-scrollbar;

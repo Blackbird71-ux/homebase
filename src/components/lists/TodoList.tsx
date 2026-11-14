@@ -378,6 +378,9 @@ export function TodoList({ listId, initialItems, initialCategoryOrder, members, 
     }
   }
 
+  const [addFocused, setAddFocused] = useState(false)
+  const showAddExtras = addFocused || !!newDueDate || !!newItemCategory
+
   const [catPanelOpen, setCatPanelOpen] = useState(false)
   const [bulkNewCategory, setBulkNewCategory] = useState('')
 
@@ -433,14 +436,20 @@ export function TodoList({ listId, initialItems, initialCategoryOrder, members, 
   return (
     <div className="flex flex-col gap-4">
       {/* Add item form */}
-      <form onSubmit={addItem} className="flex flex-col sm:flex-row gap-2">
+      {/* Mobile: one line (box, +, paste); category + due date open while the form has focus or a value is set */}
+      <form
+        onSubmit={addItem}
+        onFocus={() => setAddFocused(true)}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setAddFocused(false) }}
+        className="flex flex-wrap sm:flex-nowrap gap-2"
+      >
         <Input
           value={newContent}
           onChange={(e) => setNewContent(e.target.value)}
           placeholder="Add task..."
-          className="flex-1"
+          className="flex-1 min-w-0"
         />
-        <div className="flex gap-2">
+        <div className={`${showAddExtras ? 'flex' : 'hidden'} sm:flex order-last sm:order-none basis-full sm:basis-auto gap-2`}>
           <select
             value={newItemCategory}
             onChange={(e) => setNewItemCategory(e.target.value)}
@@ -457,20 +466,23 @@ export function TodoList({ listId, initialItems, initialCategoryOrder, members, 
             className="flex-1 sm:flex-none h-9 rounded-lg border border-input bg-transparent px-2 text-sm"
             aria-label="Due date"
           />
-          <Button type="submit" size="sm" className="shrink-0">
-            <PlusIcon className="h-4 w-4" />
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="shrink-0 gap-1"
-            onClick={() => { setPasteCategory(newItemCategory); setPasteOpen(true) }}
-          >
-            <ClipboardPasteIcon className="h-4 w-4" />
-            Paste list
-          </Button>
         </div>
+        <Button type="submit" size="sm" className="shrink-0" aria-label="Add task">
+          <PlusIcon className="h-4 w-4" />
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="shrink-0 gap-1"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => { setPasteCategory(newItemCategory); setPasteOpen(true) }}
+          aria-label="Paste list"
+          title="Paste list"
+        >
+          <ClipboardPasteIcon className="h-4 w-4" />
+          <span className="hidden sm:inline">Paste list</span>
+        </Button>
       </form>
 
       <Dialog open={pasteOpen} onOpenChange={setPasteOpen}>
@@ -506,46 +518,10 @@ export function TodoList({ listId, initialItems, initialCategoryOrder, members, 
         </DialogContent>
       </Dialog>
 
-      {/* Filters */}
-      <div className="flex gap-2">
-        {filters.map((f) => (
-          <Button
-            key={f.value}
-            variant={filter === f.value ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setFilter(f.value)}
-          >
-            {f.label}
-          </Button>
-        ))}
-        <Button
-          variant={selectMode ? 'default' : 'outline'}
-          size="sm"
-          className="ml-auto gap-1"
-          onClick={toggleSelectMode}
-        >
-          <CheckSquareIcon className="h-3.5 w-3.5" />
-          {selectMode ? 'Cancel' : 'Select'}
-        </Button>
-        {completedItems.length > 0 && !selectMode && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1"
-            onClick={() => {
-              if (confirm('Uncheck all items so this list can be used again? Locked items are kept.')) void uncheckAll()
-            }}
-          >
-            <RotateCcwIcon className="h-3.5 w-3.5" />
-            Uncheck all
-          </Button>
-        )}
-      </div>
-
-      {/* Category management */}
-      {/* One line on mobile (scrolls sideways), wraps on wider screens; catalogue suggestions live in the add panel */}
+      {/* Toolbar: categories (one sideways-scrolling line on mobile, wraps on wider screens) + filter, select, uncheck all */}
       <div className="flex flex-col gap-2">
-      <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
+      <div className="flex items-center gap-2">
+      <div className="-mx-1 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-1 py-0.5 no-scrollbar sm:flex-wrap sm:overflow-visible">
         {categories.map((cat, idx) => (
           <CategoryChip
             key={cat}
@@ -577,6 +553,45 @@ export function TodoList({ listId, initialItems, initialCategoryOrder, members, 
           {categories.length === 0 ? 'Add category' : 'Category'}
           <PlusIcon className="h-3 w-3" />
         </Button>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5 self-start">
+        <select
+          value={filter}
+          onChange={(e) => setFilter(e.target.value as TodoFilter)}
+          className={`h-8 w-[6.5rem] sm:w-auto rounded-lg border px-2 text-sm ${filter === 'all' ? 'border-input bg-transparent' : 'border-primary bg-primary text-primary-foreground'}`}
+          aria-label="Filter tasks"
+        >
+          {filters.map((f) => (
+            <option key={f.value} value={f.value}>{f.label}</option>
+          ))}
+        </select>
+        <Button
+          variant={selectMode ? 'default' : 'outline'}
+          size="sm"
+          className="gap-1"
+          onClick={toggleSelectMode}
+          aria-label={selectMode ? 'Cancel selection' : 'Select items'}
+          title={selectMode ? 'Cancel selection' : 'Select items'}
+        >
+          <CheckSquareIcon className="h-3.5 w-3.5" />
+          <span className={selectMode ? '' : 'hidden sm:inline'}>{selectMode ? 'Cancel' : 'Select'}</span>
+        </Button>
+        {completedItems.length > 0 && !selectMode && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1"
+            aria-label="Uncheck all"
+            title="Uncheck all"
+            onClick={() => {
+              if (confirm('Uncheck all items so this list can be used again? Locked items are kept.')) void uncheckAll()
+            }}
+          >
+            <RotateCcwIcon className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Uncheck all</span>
+          </Button>
+        )}
+      </div>
       </div>
       {showCategoryInput && (
         <div className="flex flex-col gap-2 rounded-lg border border-border p-2">

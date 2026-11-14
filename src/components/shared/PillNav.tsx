@@ -46,9 +46,11 @@ interface PillNavProps {
   className?: string
   /** Compact mode — smaller text and padding, for dense toolbars */
   size?: 'sm' | 'md'
+  /** Icon-only below the sm breakpoint (label kept as aria-label/title); for items that all have icons */
+  iconOnlyOnMobile?: boolean
 }
 
-export function PillNav({ items, active, onChange, className, size = 'md' }: PillNavProps) {
+export function PillNav({ items, active, onChange, className, size = 'md', iconOnlyOnMobile = false }: PillNavProps) {
   const base = cn(
     'inline-flex items-center gap-1.5 rounded-full border font-medium transition-colors whitespace-nowrap',
     size === 'sm'
@@ -63,10 +65,11 @@ export function PillNav({ items, active, onChange, className, size = 'md' }: Pil
       {items.map(({ id, label, icon: Icon, href, badge }) => {
         const isActive = id === active
         const classes = cn(base, isActive ? activeClass : inactiveClass)
+        const a11y = iconOnlyOnMobile && Icon ? { 'aria-label': label, title: label } : {}
         const content = (
           <>
             {Icon && <Icon className={cn(size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4')} />}
-            {label}
+            {iconOnlyOnMobile && Icon ? <span className="hidden sm:inline">{label}</span> : label}
             {badge !== undefined && badge > 0 && (
               <span className={cn(
                 'ml-0.5 rounded-full px-1.5 py-px font-semibold leading-none',
@@ -83,7 +86,7 @@ export function PillNav({ items, active, onChange, className, size = 'md' }: Pil
 
         if (href) {
           return (
-            <Link key={id} href={href} className={classes}>
+            <Link key={id} href={href} className={classes} {...a11y}>
               {content}
             </Link>
           )
@@ -95,6 +98,7 @@ export function PillNav({ items, active, onChange, className, size = 'md' }: Pil
             type="button"
             onClick={() => onChange?.(id)}
             className={classes}
+            {...a11y}
           >
             {content}
           </button>

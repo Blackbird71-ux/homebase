@@ -16,6 +16,7 @@ import { toast } from 'sonner'
 import { ListIcon, CalendarDays, Users, User, Trash2Icon, ArchiveIcon } from 'lucide-react'
 import { PillNav } from '@/components/shared/PillNav'
 import { useResizableWidth } from '@/hooks/useResizableWidth'
+import { useHideOnScroll } from '@/hooks/useHideOnScroll'
 
 interface SerializedItem {
   id: string
@@ -113,6 +114,10 @@ export function ListsClient({ initialLists, defaultListId: initialDefaultListId,
   }, [activeListId])
 
   const activeList = showingArchived ? null : (lists.find((l) => l.id === activeListId) ?? null)
+
+  // Mobile: the filter + list-chip bar slides away while scrolling down a list, back on scroll up
+  const { hidden: mobileBarHidden, onScroll: handleMainScroll, show: showMobileBar } = useHideOnScroll()
+  useEffect(() => { showMobileBar() }, [activeListId, listFilter, showMobileBar])
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [templateDialogOpen, setTemplateDialogOpen] = useState(false)
@@ -339,6 +344,8 @@ export function ListsClient({ initialLists, defaultListId: initialDefaultListId,
       active={todoView}
       onChange={(id) => setTodoView(id as 'list' | 'calendar')}
       size="sm"
+      iconOnlyOnMobile
+      className="flex-nowrap shrink-0"
     />
   )
 
@@ -347,8 +354,11 @@ export function ListsClient({ initialLists, defaultListId: initialDefaultListId,
   return (
     <div className="flex h-full overflow-hidden flex-col md:flex-row">
 
-      {/* ── Mobile: filter + horizontal list chip bar ── */}
-      <div className="md:hidden flex flex-col shrink-0 border-b border-border">
+      {/* ── Mobile: filter + horizontal list chip bar (collapses on scroll down) ── */}
+      <div
+        className={`md:hidden grid shrink-0 transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${mobileBarHidden ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'}`}
+      >
+      <div className="min-h-0 overflow-hidden flex flex-col border-b border-border" inert={mobileBarHidden}>
         {/* Filter pills */}
         <div className="flex items-center px-3 py-2 border-b border-border">
           {filterNav}
@@ -360,7 +370,7 @@ export function ListsClient({ initialLists, defaultListId: initialDefaultListId,
             <ArchivedLists lists={archivedLists} loading={archivedLoading} onRestore={handleRestoreList} onDelete={handleDeleteArchived} />
           </div>
         ) : (
-        <div className="flex items-center gap-1.5 px-3 py-2 overflow-x-auto scroll-smooth">
+        <div className="no-scrollbar flex items-center gap-1.5 px-3 py-2 overflow-x-auto scroll-smooth">
           {listsMeta.map((list) =>
             renamingListId === list.id ? (
               <form
@@ -434,6 +444,7 @@ export function ListsClient({ initialLists, defaultListId: initialDefaultListId,
         </div>
         )}
       </div>
+      </div>
 
       {/* ── Desktop: sidebar ── */}
       <aside style={{ width: sidebarWidth }} className="hidden md:flex md:flex-col shrink-0 border-r border-border overflow-y-auto">
@@ -472,7 +483,7 @@ export function ListsClient({ initialLists, defaultListId: initialDefaultListId,
       />
 
       {/* ── Main content panel ── */}
-      <main className="flex-1 overflow-y-auto p-2 sm:p-4 md:p-6">
+      <main className="flex-1 overflow-y-auto p-2 sm:p-4 md:p-6" onScroll={handleMainScroll}>
         {activeList === null ? (
           <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
             <p className="text-sm">
@@ -530,24 +541,24 @@ export function ListsClient({ initialLists, defaultListId: initialDefaultListId,
           </>
         ) : (
           <>
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between gap-2 mb-2 sm:mb-4">
+              <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                 {renamingListId === activeList.id ? (
-                  <form onSubmit={(e) => { e.preventDefault(); handleRenameSubmit(activeList.id) }}>
+                  <form className="min-w-0" onSubmit={(e) => { e.preventDefault(); handleRenameSubmit(activeList.id) }}>
                     <input
                       ref={renameInputRef}
                       value={renameValue}
                       onChange={(e) => setRenameValue(e.target.value)}
                       onBlur={() => handleRenameSubmit(activeList.id)}
                       onKeyDown={(e) => { if (e.key === 'Escape') setRenamingListId(null) }}
-                      className="text-xl font-semibold border-b-2 border-primary bg-transparent outline-none"
+                      className="w-full min-w-0 text-base sm:text-xl font-semibold border-b-2 border-primary bg-transparent outline-none"
                       maxLength={100}
                       autoFocus
                     />
                   </form>
                 ) : (
                   <h1
-                    className="text-xl font-semibold cursor-pointer"
+                    className="min-w-0 truncate text-base sm:text-xl font-semibold cursor-pointer"
                     onDoubleClick={() => { setRenamingListId(activeList.id); setRenameValue(activeList.name); setTimeout(() => renameInputRef.current?.focus(), 50) }}
                     title="Double-click to rename"
                   >{activeList.name}</h1>
@@ -557,7 +568,7 @@ export function ListsClient({ initialLists, defaultListId: initialDefaultListId,
               </div>
               <button
                 onClick={() => setTemplateDialogOpen(true)}
-                className="text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded-md border border-border hover:bg-muted"
+                className="shrink-0 text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded-md border border-border hover:bg-muted"
               >
                 Templates
               </button>
