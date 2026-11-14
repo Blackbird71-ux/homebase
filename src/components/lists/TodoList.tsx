@@ -196,7 +196,7 @@ function CategoryChip({
     return (
       <form
         onSubmit={(e) => { e.preventDefault(); onRename(draft); setEditing(false) }}
-        className="flex items-center gap-1"
+        className="flex shrink-0 items-center gap-1"
       >
         <Input
           value={draft}
@@ -213,7 +213,7 @@ function CategoryChip({
   }
 
   return (
-    <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-muted text-xs text-muted-foreground">
+    <span className="flex shrink-0 items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full bg-muted text-xs text-muted-foreground">
       <button type="button" disabled={first} onClick={() => onMove(-1)} className="hover:text-foreground disabled:opacity-30" aria-label={`Move ${name} earlier`}>
         <ChevronLeftIcon className="h-3 w-3" />
       </button>
@@ -230,6 +230,67 @@ function CategoryChip({
         <XIcon className="h-3 w-3" />
       </button>
     </span>
+  )
+}
+
+// ── Category picker chips: a short list first, the rest behind "More" ───────
+
+const CHIP_LIMIT = 8
+
+function CategoryPickChips({
+  names,
+  dot,
+  onPick,
+  dashed,
+  ariaLabel,
+}: {
+  names: string[]
+  dot: (name: string) => React.ReactNode
+  onPick: (name: string) => void
+  dashed?: boolean
+  ariaLabel?: (name: string) => string
+}) {
+  const [showAll, setShowAll] = useState(false)
+  const shown = showAll ? names : names.slice(0, CHIP_LIMIT)
+  const hidden = names.length - shown.length
+  const chip = `flex items-center gap-1 px-2.5 py-1 rounded-full border ${dashed ? 'border-dashed text-muted-foreground hover:text-foreground' : ''} border-border text-xs hover:bg-muted transition-colors`
+  return (
+    <>
+      {shown.map((name) => (
+        <button
+          key={name}
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onPick(name)}
+          className={chip}
+          aria-label={ariaLabel?.(name)}
+        >
+          {dashed && <PlusIcon className="h-3 w-3" />}
+          {dot(name)}
+          {name}
+        </button>
+      ))}
+      {hidden > 0 && (
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setShowAll(true)}
+          className="px-2.5 py-1 rounded-full text-xs text-primary hover:underline"
+        >
+          More ({hidden})
+        </button>
+      )}
+      {showAll && names.length > CHIP_LIMIT && (
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setShowAll(false)}
+          className="px-2.5 py-1 rounded-full text-xs text-primary hover:underline"
+        >
+          Less
+        </button>
+      )}
+    </>
   )
 }
 
@@ -334,6 +395,28 @@ export function TodoList({ listId, initialItems, initialCategoryOrder, members, 
     setCatPanelOpen(false)
   }
 
+  // Native <select> options: this list's categories first, catalogue suggestions grouped below
+  const categoryOptions = (
+    <>
+      {categories.length > 0 && (
+        <optgroup label="This list">
+          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+        </optgroup>
+      )}
+      {suggestedCategories.length > 0 && (
+        <optgroup label="Other lists">
+          {suggestedCategories.map((c) => <option key={c} value={c}>{c}</option>)}
+        </optgroup>
+      )}
+    </>
+  )
+
+  // Suggestions in the add-category panel narrow as a name is typed
+  const categoryQuery = newCategoryInput.trim().toLowerCase()
+  const filteredSuggestions = categoryQuery
+    ? suggestedCategories.filter((n) => n.toLowerCase().includes(categoryQuery))
+    : suggestedCategories
+
   const selectProps = (item: ListItemShape) => ({
     selectMode,
     selected: selectedIds.has(item.id),
@@ -365,12 +448,7 @@ export function TodoList({ listId, initialItems, initialCategoryOrder, members, 
             aria-label="Category"
           >
             <option value="">No category</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-            {suggestedCategories.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
+            {categoryOptions}
           </select>
           <input
             type="date"
@@ -417,12 +495,7 @@ export function TodoList({ listId, initialItems, initialCategoryOrder, members, 
             aria-label="Category for pasted items without a heading"
           >
             <option value="">No category</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-            {suggestedCategories.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
+            {categoryOptions}
           </select>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPasteOpen(false)}>Cancel</Button>
@@ -470,7 +543,9 @@ export function TodoList({ listId, initialItems, initialCategoryOrder, members, 
       </div>
 
       {/* Category management */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* One line on mobile (scrolls sideways), wraps on wider screens; catalogue suggestions live in the add panel */}
+      <div className="flex flex-col gap-2">
+      <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible">
         {categories.map((cat, idx) => (
           <CategoryChip
             key={cat}
@@ -490,52 +565,66 @@ export function TodoList({ listId, initialItems, initialCategoryOrder, members, 
             }}
           />
         ))}
-        {suggestedCategories.map((name) => (
-          <button
-            key={name}
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => handleEditDialogCategoryAdded(name)}
-            className="flex items-center gap-1 px-2 py-0.5 rounded-full border border-dashed border-border text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-            aria-label={`Add ${name} category to this list`}
+        <Button
+          variant={showCategoryInput ? 'secondary' : 'ghost'}
+          size="sm"
+          className="h-6 shrink-0 text-xs text-muted-foreground gap-1"
+          onClick={() => setShowCategoryInput(!showCategoryInput)}
+          aria-expanded={showCategoryInput}
+          type="button"
+        >
+          <TagIcon className="h-3 w-3" />
+          {categories.length === 0 ? 'Add category' : 'Category'}
+          <PlusIcon className="h-3 w-3" />
+        </Button>
+      </div>
+      {showCategoryInput && (
+        <div className="flex flex-col gap-2 rounded-lg border border-border p-2">
+          <form
+            onSubmit={handleAddCategory}
+            className="flex flex-wrap items-center gap-2"
+            onKeyDown={(e) => { if (e.key === 'Escape') setShowCategoryInput(false) }}
           >
-            <PlusIcon className="h-3 w-3" />
-            {dot(name)}
-            {name}
-          </button>
-        ))}
-        {showCategoryInput ? (
-          <form onSubmit={handleAddCategory} className="flex flex-wrap items-center gap-2">
             <span className="h-4 w-4 rounded-full shrink-0" style={{ backgroundColor: newCategoryColor }} />
             <Input
               value={newCategoryInput}
               onChange={(e) => setNewCategoryInput(e.target.value)}
-              placeholder="Category name"
-              className="h-6 text-xs w-32"
+              placeholder="New category, or search below"
+              className="h-8 text-sm flex-1 min-w-0"
               autoFocus
-              onBlur={() => {
-                if (!newCategoryInput.trim()) setShowCategoryInput(false)
-              }}
+              aria-label="New category name"
             />
-            <Button type="submit" size="icon-sm" className="h-6 w-6">
-              <PlusIcon className="h-3 w-3" />
+            <Button type="submit" size="sm" disabled={!newCategoryInput.trim()}>
+              Add
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => { setNewCategoryInput(''); setShowCategoryInput(false) }}
+            >
+              Done
             </Button>
             <div className="basis-full">
               <CategoryColorSwatches value={newCategoryColor} onChange={setPickedCategoryColor} />
             </div>
           </form>
-        ) : (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 text-xs text-muted-foreground gap-1"
-            onClick={() => setShowCategoryInput(true)}
-            type="button"
-          >
-            <TagIcon className="h-3 w-3" />
-            Add category
-          </Button>
-        )}
+          {filteredSuggestions.length > 0 && (
+            <>
+              <p className="text-xs text-muted-foreground">From your other lists:</p>
+              <div className="flex flex-wrap gap-1.5">
+                <CategoryPickChips
+                  names={filteredSuggestions}
+                  dot={dot}
+                  dashed
+                  onPick={(name) => { void handleEditDialogCategoryAdded(name); setNewCategoryInput('') }}
+                  ariaLabel={(name) => `Add ${name} category to this list`}
+                />
+              </div>
+            </>
+          )}
+        </div>
+      )}
       </div>
 
       {/* Items */}
@@ -655,7 +744,7 @@ export function TodoList({ listId, initialItems, initialCategoryOrder, members, 
                 Move {selectedIds.size} item{selectedIds.size === 1 ? '' : 's'} to:
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {[...categories, ...suggestedCategories].map((c) => (
+                {categories.map((c) => (
                   <button
                     key={c}
                     type="button"
@@ -674,6 +763,19 @@ export function TodoList({ listId, initialItems, initialCategoryOrder, members, 
                   No category
                 </button>
               </div>
+              {suggestedCategories.length > 0 && (
+                <>
+                  <p className="text-xs text-muted-foreground">From your other lists:</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <CategoryPickChips
+                      names={suggestedCategories}
+                      dot={dot}
+                      dashed
+                      onPick={(c) => void moveSelected(c)}
+                    />
+                  </div>
+                </>
+              )}
               <form
                 onSubmit={(e) => { e.preventDefault(); void createAndMove() }}
                 className="flex flex-wrap items-center gap-2"
