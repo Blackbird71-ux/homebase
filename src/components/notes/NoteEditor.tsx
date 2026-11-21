@@ -569,7 +569,7 @@ export function NoteEditor({
               disabled={isLoading}
             />
             <p className="text-xs text-muted-foreground">
-              A PIN must be entered to view this note's content.
+              A PIN must be entered to view this note&apos;s content.
             </p>
           </div>
         )}
