@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { applyFontSize, captureEditorRange, clearFormatting, restoreEditorRange } from '@/lib/rich-text'
 import {
   BoldIcon, ItalicIcon, UnderlineIcon, StrikethroughIcon,
   ListIcon, ListOrderedIcon, LinkIcon, ImageIcon,
@@ -11,7 +12,7 @@ import {
 
 const FONT_SIZES = [
   { label: 'Small',  value: '0.875em' },
-  { label: 'Normal', value: '1em'     },
+  { label: 'Normal', value: 'normal'  }, // clears sizes back to the editor's own
   { label: 'Large',  value: '1.25em'  },
   { label: 'XL',     value: '1.5em'   },
   { label: '2XL',    value: '2em'     },
@@ -87,17 +88,13 @@ export function NoteEditorToolbar({
   textColorInputRef, highlightColorInputRef, textColor, highlightColor, isLoading,
 }: Props) {
   const [fontSizeKey, setFontSizeKey] = useState(0)
+  // The native select takes focus when opened, so remember the text selection first
+  const sizeRangeRef = useRef<Range | null>(null)
 
   function setFontSize(size: string) {
-    const sel = window.getSelection()
-    if (!sel || sel.rangeCount === 0) return
-    const range = sel.getRangeAt(0)
-    if (!range.collapsed) {
-      const span = document.createElement('span')
-      span.style.fontSize = size
-      range.surroundContents(span)
-      sel.removeAllRanges()
-    }
+    restoreEditorRange(sizeRangeRef.current)
+    applyFontSize(size === 'normal' ? null : size)
+    sizeRangeRef.current = null
     setFontSizeKey(k => k + 1)
   }
 
@@ -114,7 +111,8 @@ export function NoteEditorToolbar({
 
       <select
         key={fontSizeKey}
-        onMouseDown={e => e.preventDefault()}
+        onPointerDown={() => { sizeRangeRef.current = captureEditorRange() }}
+        onFocus={() => { sizeRangeRef.current ??= captureEditorRange() }}
         onChange={e => { if (e.target.value) setFontSize(e.target.value) }}
         className="h-7 text-xs rounded border border-input bg-background px-1 text-muted-foreground cursor-pointer"
         defaultValue=""
@@ -155,7 +153,7 @@ export function NoteEditorToolbar({
 
       <Sep />
 
-      <ToolButton onClick={tool('removeFormat')} title="Clear formatting" isLoading={isLoading}><RemoveFormattingIcon className="h-3.5 w-3.5" /></ToolButton>
+      <ToolButton onClick={clearFormatting} title="Clear formatting (incl. fonts and sizes)" isLoading={isLoading}><RemoveFormattingIcon className="h-3.5 w-3.5" /></ToolButton>
     </div>
   )
 }

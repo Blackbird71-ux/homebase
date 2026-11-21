@@ -6,6 +6,7 @@ import {
   Sun, UtensilsCrossed, Car, Hotel, Ticket, CalendarDays,
 } from 'lucide-react'
 import { NoteEditorToolbar } from '@/components/notes/NoteEditorToolbar'
+import { handleRichPaste } from '@/lib/rich-text'
 import { LocationAutocompleteInput } from '@/components/trips/LocationAutocompleteInput'
 import type { TripActivityShape, TripTagShape } from '@/types'
 
@@ -427,6 +428,7 @@ export function ActivityEditDialog({
                 ref={editorCallbackRef}
                 contentEditable={!saving}
                 suppressContentEditableWarning
+                onPaste={handleRichPaste}
                 data-placeholder="Add notes, links, tips, booking references…"
                 className="min-h-[220px] max-h-[400px] overflow-y-auto p-3 text-sm outline-none focus:outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-muted-foreground/50 prose prose-sm max-w-none"
               />

@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { NoteEditorToolbar } from '@/components/notes/NoteEditorToolbar'
+import { handleRichPaste } from '@/lib/rich-text'
 
 interface ActivityNoteDialogProps {
   open: boolean
@@ -137,6 +138,7 @@ export function ActivityNoteDialog({
             ref={editorRef}
             contentEditable={!saving}
             suppressContentEditableWarning
+            onPaste={handleRichPaste}
             data-placeholder="Add notes with rich formatting…"
             className="min-h-[140px] py-3 text-sm outline-none focus:outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-muted-foreground/60 prose prose-sm max-w-none border-x border-b border-input rounded-b-md px-3"
             onKeyDown={(e) => {

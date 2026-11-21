@@ -8,6 +8,7 @@ import { ColorPicker } from '@/components/ui/color-picker'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { BoldIcon, ItalicIcon, XIcon, LockIcon, UsersIcon, ArchiveIcon, BaselineIcon, HighlighterIcon, RemoveFormattingIcon, PaletteIcon } from 'lucide-react'
 import { NoteEditorToolbar } from './NoteEditorToolbar'
+import { clearFormatting, handleRichPaste, handleSingleLinePaste } from '@/lib/rich-text'
 
 const TAG_COLORS = [
   '#ef4444', '#f97316', '#f59e0b', '#84cc16', '#22c55e',
@@ -196,6 +197,7 @@ export function NoteEditor({
           ref={titleRef}
           contentEditable={!isLoading}
           suppressContentEditableWarning
+          onPaste={handleSingleLinePaste}
           data-placeholder="Note title…"
           onKeyDown={(e) => {
             if (e.key === 'Enter') e.preventDefault()
@@ -247,7 +249,7 @@ export function NoteEditor({
           <button
             type="button"
             title="Clear title formatting"
-            onMouseDown={(e) => { e.preventDefault(); exec('removeFormat') }}
+            onMouseDown={(e) => { e.preventDefault(); clearFormatting() }}
             className="h-6 w-6 flex items-center justify-center rounded transition-colors hover:bg-accent hover:text-accent-foreground text-muted-foreground disabled:opacity-50"
             disabled={isLoading}
           >
@@ -281,6 +283,7 @@ export function NoteEditor({
           ref={editorRef}
           contentEditable={!isLoading}
           suppressContentEditableWarning
+          onPaste={handleRichPaste}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && e.ctrlKey) handleSubmit(e)
           }}
