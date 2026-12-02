@@ -162,4 +162,4 @@ Codebase Memory MCP (if connected): prefer graph tools (`search_graph`, `trace_c
 
 - `npx tsc --noEmit` clean; tests for touched modules pass (`npx vitest run <path>`).
 - Walk the feature from the user's chair before reporting done: every site it appears (add/edit/bulk/paste/settings/filters/archived), default and empty states, full lifecycle (create → change → reorder → rename → remove → undo), natural gestures (drag, multi-select, paste, mobile tap), offline. State the walk-through and any known gap with a recommendation in the summary — one complete pass, not five builds.
-- Commit only when asked; branch off `master`; `git commit -F <file>`; prefixes per QA.md §1.4.
+- Commit only when asked; commit directly to `master` unless asked to branch; `git commit -F <file>`; prefixes per QA.md §1.4.
