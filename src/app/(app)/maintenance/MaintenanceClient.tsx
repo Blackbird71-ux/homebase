@@ -371,7 +371,7 @@ export function MaintenanceClient({ initialAssets }: Props) {
           <DrawerHeader className="px-4 pt-4 pb-2 shrink-0 border-b border-border">
             <DrawerTitle>{editAssetId ? 'Edit asset' : 'Add asset'}</DrawerTitle>
           </DrawerHeader>
-          <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
+          <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4 flex flex-col">
             <div className="space-y-1.5">
               <Label htmlFor="ma-name">Name *</Label>
               <Input id="ma-name" value={assetForm.name}
@@ -420,12 +420,12 @@ export function MaintenanceClient({ initialAssets }: Props) {
               <Input id="ma-purchase" type="date" value={assetForm.purchaseDate}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAssetForm(f => ({ ...f, purchaseDate: e.target.value }))} />
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 flex-1 flex flex-col">
               <Label htmlFor="ma-notes">Notes</Label>
               <textarea id="ma-notes" value={assetForm.notes}
                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setAssetForm(f => ({ ...f, notes: e.target.value }))}
                 rows={3}
-                className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50" />
+                className="flex flex-1 min-h-[200px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50" />
             </div>
           </div>
           <DrawerFooter className="border-t border-border">
@@ -453,7 +453,7 @@ export function MaintenanceClient({ initialAssets }: Props) {
                   )}
                   {detailAsset.serialNumber && <p>S/N: {detailAsset.serialNumber}</p>}
                   {detailAsset.purchaseDate && <p>Purchased: {fmtDate(detailAsset.purchaseDate)}</p>}
-                  {detailAsset.notes && <p>{detailAsset.notes}</p>}
+                  {detailAsset.notes && <p className="whitespace-pre-wrap break-words text-foreground pt-1">{detailAsset.notes}</p>}
                 </div>
 
                 <div className="flex items-center justify-between mb-3">
@@ -483,7 +483,7 @@ export function MaintenanceClient({ initialAssets }: Props) {
                               {/* eslint-disable-next-line no-restricted-syntax -- odometer is a number, not a date */}
                               {r.odometer != null && <span>{r.odometer.toLocaleString()} km</span>}
                             </div>
-                            {r.notes && <p className="text-xs text-muted-foreground mt-1">{r.notes}</p>}
+                            {r.notes && <p className="text-xs text-muted-foreground mt-1 whitespace-pre-wrap break-words">{r.notes}</p>}
                             {r.nextDueDate && (
                               <p className={`text-xs mt-1 ${isOverdue(r.nextDueDate) ? 'text-red-600' : isDueSoon(r.nextDueDate) ? 'text-amber-600' : 'text-muted-foreground'}`}>
                                 Next due: {fmtDate(r.nextDueDate)}
@@ -518,7 +518,7 @@ export function MaintenanceClient({ initialAssets }: Props) {
           <DrawerHeader className="px-4 pt-4 pb-2 shrink-0 border-b border-border">
             <DrawerTitle>Add service record</DrawerTitle>
           </DrawerHeader>
-          <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
+          <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4 flex flex-col">
             <div className="space-y-1.5">
               <Label htmlFor="mr-date">Date *</Label>
               <Input id="mr-date" type="date" value={recordForm.date}
@@ -557,13 +557,13 @@ export function MaintenanceClient({ initialAssets }: Props) {
                   placeholder="Optional" />
               </div>
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 flex-1 flex flex-col">
               <Label htmlFor="mr-notes">Notes</Label>
               <textarea id="mr-notes" value={recordForm.notes}
                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setRecordForm(f => ({ ...f, notes: e.target.value }))}
                 rows={3}
                 placeholder="Parts used, workshop name, etc."
-                className="flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50" />
+                className="flex flex-1 min-h-[120px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50" />
             </div>
           </div>
           <DrawerFooter className="border-t border-border">
