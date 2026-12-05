@@ -1,7 +1,7 @@
 /**
  * Self-seeded finance integration-test fixture.
  *
- * Builds a throwaway SQLite database from prisma/schema.prisma (`prisma db push`),
+ * Builds a throwaway SQLite database from prisma/schema.prisma (`prisma migrate diff`),
  * seeds a minimal family + chart + one posted balanced journal, and binds the
  * prisma singleton to it via DATABASE_URL — so the finance integration suites run
  * on EVERY machine (CI included) WITHOUT the gitignored data/homebase.db, instead
@@ -26,6 +26,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import Database from 'better-sqlite3'
 
 /** Fixed seeded family id — matches the `FAMILY` constant the suites already use. */
 export const FINANCE_TEST_FAMILY = 'cmo3yb55h000001ldlk4w6p37'
@@ -50,26 +51,39 @@ export async function setupFinanceTestDb(prefix = 'hb-fin-'): Promise<FinanceTes
   const dbPath = path.join(tmpDir, 'homebase.db')
   const url = `file:${dbPath}`
 
-  // Materialise the schema in the throwaway DB. --accept-data-loss makes it
-  // non-interactive against the empty file. DATABASE_URL must be present in env
-  // because prisma.config.ts resolves env('DATABASE_URL') at config-load time.
-  // Invoke the prisma CLI directly (no shell, no npx): with parallel workers,
-  // concurrent npx wrappers race on the shared npx cache and flake; and on
-  // failure the prisma output must reach the error, not be swallowed.
+  // Materialise the schema in the throwaway DB: render the full CREATE script from
+  // the schema (`migrate diff --from-empty`, read-only — it touches no database) and
+  // execute it on the new empty file. Not `db push --accept-data-loss`: that is a
+  // destructive command Prisma 7.10+ refuses when run by an AI agent, and nothing
+  // here needs it. DATABASE_URL must be present in env because prisma.config.ts
+  // resolves env('DATABASE_URL') at config-load time. Invoke the prisma CLI directly
+  // (no shell, no npx): with parallel workers, concurrent npx wrappers race on the
+  // shared npx cache and flake; and on failure the prisma output must reach the
+  // error, not be swallowed.
+  let schemaSql: string
   try {
-    execFileSync(
+    schemaSql = execFileSync(
       process.execPath,
-      [path.join(REPO, 'node_modules', 'prisma', 'build', 'index.js'), 'db', 'push', '--accept-data-loss'],
+      [
+        path.join(REPO, 'node_modules', 'prisma', 'build', 'index.js'),
+        'migrate', 'diff', '--from-empty', '--to-schema', path.join(REPO, 'prisma', 'schema.prisma'), '--script',
+      ],
       {
         cwd: REPO,
         env: { ...process.env, DATABASE_URL: url },
         stdio: 'pipe',
       },
-    )
+    ).toString()
   } catch (e) {
     const err = e as { message?: string; stdout?: Buffer; stderr?: Buffer }
     const output = `${err.stdout?.toString() ?? ''}\n${err.stderr?.toString() ?? ''}`.trim()
-    throw new Error(`prisma db push failed for the throwaway test DB: ${err.message}\n${output}`)
+    throw new Error(`prisma migrate diff failed for the throwaway test DB: ${err.message}\n${output}`)
+  }
+  const sqlite = new Database(dbPath)
+  try {
+    sqlite.exec(schemaSql)
+  } finally {
+    sqlite.close()
   }
 
   // Bind the prisma singleton to the throwaway DB before it is first imported.

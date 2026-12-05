@@ -10,7 +10,7 @@
 // Safety: the child process gets DATABASE_URL pointed at an empty throwaway
 // guard file in the OS temp dir — NEVER the live database. Suites that need a
 // database (the finance integration tests) build their own temp DB via
-// `prisma db push` and override DATABASE_URL themselves before importing the
+// `prisma migrate diff --from-empty` and override DATABASE_URL themselves before importing the
 // prisma client, so the guard changes nothing for them; any test that
 // accidentally reached for the ambient database would hit an empty schema and
 // fail loudly instead of touching real data.
