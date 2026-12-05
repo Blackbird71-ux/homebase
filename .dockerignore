@@ -6,6 +6,11 @@ node_modules
 data/
 Umami/
 
+# Secrets: the tunnel config + origin cert are mounted at runtime from the NAS
+# (/etc/cloudflared); they must never be in the build context or the image.
+cloudflared/
+*.pem
+
 # Build artifacts / IDE tool state
 .cline/
 .claude/
