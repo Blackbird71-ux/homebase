@@ -31,7 +31,7 @@ echo "========================================"
 # Fail fast with a clear message if critical files are missing
 echo ""
 echo ">> Preflight checks..."
-for f in server.js prisma/schema.prisma node_modules/.bin/prisma; do
+for f in server.js prisma/schema.prisma prisma.config.ts node_modules/.bin/prisma; do
   if [ ! -e "$f" ]; then
     echo "   ✗ FATAL: expected file not found: /app/$f"
     echo "     The image may not have built correctly."

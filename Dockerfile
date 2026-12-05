@@ -89,6 +89,9 @@ COPY --from=builder /app/package.json ./package.json
 
 # Prisma schema + ALL migration files so `prisma migrate deploy` can run at startup
 COPY --from=builder /app/prisma ./prisma
+# Prisma 7 reads the datasource URL from prisma.config.ts (schema.prisma has no
+# url) — without it `migrate deploy` fails and the container restart-loops.
+COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 
 # Test suite — sources + vitest config so the Admin → "Run Test Suite" panel can
 # execute the full automated suite inside the container (vitest itself ships in
