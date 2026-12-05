@@ -56,7 +56,8 @@ export function PdfRenderer({
           import.meta.url,
         ).toString()
 
-        const pdf = await pdfjsLib.getDocument(url).promise
+        // pdf.js 6 only accepts a parameter object (a bare URL string throws).
+        const pdf = await pdfjsLib.getDocument({ url }).promise
         if (cancelled) return
 
         pdfDocRef.current = pdf
