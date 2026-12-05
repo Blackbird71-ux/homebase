@@ -12,16 +12,16 @@ async function _GET() {
   const user = session?.user as SessionUser | undefined
   if (!user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  if (!existsSync(BACKUP_DIR)) {
+  if (!existsSync(/*turbopackIgnore: true*/ BACKUP_DIR)) {
     return NextResponse.json({ backups: [] })
   }
 
   try {
-    const files = readdirSync(BACKUP_DIR)
+    const files = readdirSync(/*turbopackIgnore: true*/ BACKUP_DIR)
       .filter((f) => f.endsWith('.db.gz'))
       .map((f) => {
-        const fullPath = join(BACKUP_DIR, f)
-        const stats = statSync(fullPath)
+        const fullPath = join(/*turbopackIgnore: true*/ BACKUP_DIR, f)
+        const stats = statSync(/*turbopackIgnore: true*/ fullPath)
         return {
           filename: f,
           size: stats.size,

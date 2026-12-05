@@ -63,7 +63,7 @@ async function _POST(
     await mkdir(dir, { recursive: true })
 
     const buffer = Buffer.from(await file.arrayBuffer())
-    await writeFile(join(dir, safeFilename), buffer)
+    await writeFile(join(/*turbopackIgnore: true*/ dir, safeFilename), buffer)
 
     const attachment = await prisma.tripAttachment.create({
       data: {

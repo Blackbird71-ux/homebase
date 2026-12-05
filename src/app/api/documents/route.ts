@@ -102,7 +102,7 @@ async function _POST(req: Request) {
 
     // Write file to disk
     const buffer = Buffer.from(await file.arrayBuffer())
-    const filePath = join(documentsDir, safeFilename)
+    const filePath = join(/*turbopackIgnore: true*/ documentsDir, safeFilename)
     await writeFile(filePath, buffer)
 
     // Create database record
