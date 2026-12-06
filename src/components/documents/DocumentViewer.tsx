@@ -26,6 +26,7 @@ import { toast } from 'sonner'
 import type { DocumentData } from './DocumentCard'
 import { documentKind } from '@/lib/document-kind'
 import { downloadBlob } from '@/lib/download-blob'
+import { sanitizeHtml } from '@/lib/sanitize-html'
 
 interface DocumentViewerProps {
   open: boolean
@@ -112,10 +113,10 @@ export function DocumentViewer({ open, onOpenChange, document }: DocumentViewerP
         const data = await res.json()
 
         if (isWord) {
-          setContent(data.html || '')
+          setContent(sanitizeHtml(data.html || ''))
           setMode('docx')
         } else if (isExcel) {
-          setContent(data.html || '')
+          setContent(sanitizeHtml(data.html || ''))
           setMode('xlsx')
         } else if (isText) {
           setTextContent(data.text || '')

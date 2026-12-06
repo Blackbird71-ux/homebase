@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Edit3, Save, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { sanitizeHtml } from '@/lib/sanitize-html'
 
 interface DocumentTextEditorProps {
   content: string
@@ -71,9 +72,10 @@ export function DocumentTextEditor({
   function renderMarkdown(text: string): string {
     // Escape HTML
     let html = text
-      .replace(/&/g, '&')
-      .replace(/</g, '<')
-      .replace(/>/g, '>')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
 
     // Headers
     html = html.replace(/^### (.+)$/gm, '<h3>$1</h3>')
@@ -170,7 +172,7 @@ export function DocumentTextEditor({
             {isMarkdown ? (
               <div
                 className="prose prose-sm dark:prose-invert max-w-none"
-                dangerouslySetInnerHTML={{ __html: renderMarkdown(content) }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(renderMarkdown(content)) }}
               />
             ) : (
               <pre className="whitespace-pre-wrap font-mono text-sm leading-relaxed text-foreground">
