@@ -98,6 +98,20 @@ export function ContactsClient({ initialContacts }: ContactsClientProps) {
   // Unlock state
   const [unlockContact, setUnlockContact] = useState<Contact | null>(null)
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(new Set())
+  // Contact whose editor should open once its PIN has been entered
+  const [editAfterUnlockId, setEditAfterUnlockId] = useState<string | null>(null)
+
+  // A locked contact's details aren't sent to the browser until it's unlocked,
+  // so editing one asks for the PIN first and then opens the editor with the
+  // real details (editing the blanked copy would wipe them).
+  function askPin(contact: Contact, thenEdit: boolean) {
+    setEditAfterUnlockId(thenEdit ? contact.id : null)
+    setUnlockContact(contact)
+  }
+  function requestEdit(contact: Contact) {
+    if (contact.pinHash && !unlockedIds.has(contact.id)) askPin(contact, true)
+    else openEdit(contact)
+  }
 
   // ?edit=<id> deep link (e.g. from calendar birthday → contact conversion):
   // open the editor for that contact on arrival. window.location is read in
@@ -106,7 +120,9 @@ export function ContactsClient({ initialContacts }: ContactsClientProps) {
     const editId = new URLSearchParams(window.location.search).get('edit')
     if (!editId) return
     const contact = initialContacts.find((c) => c.id === editId)
-    if (contact) openEdit(contact)
+    // One-shot read of the URL on arrival, not a state sync
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (contact) requestEdit(contact)
     window.history.replaceState(null, '', window.location.pathname)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -118,6 +134,8 @@ export function ContactsClient({ initialContacts }: ContactsClientProps) {
     } catch {
       // Silently fail
     }
+    // Take the details off the screen again
+    setContacts((prev) => prev.map((c) => (c.id === contactId ? { ...c, phone: null, email: null, address: null, notes: null } : c)))
     setUnlockedIds((prev) => {
       const next = new Set(prev)
       next.delete(contactId)
@@ -266,9 +284,22 @@ export function ContactsClient({ initialContacts }: ContactsClientProps) {
     }
   }
 
-  const handleUnlocked = useCallback((contactId: string) => {
-    setUnlockedIds((prev) => new Set(prev).add(contactId))
-  }, [])
+  // PIN accepted: fetch the details the server withheld, then show them
+  // (and open the editor if that's what the PIN was asked for).
+  async function handleUnlocked(contactId: string) {
+    const thenEdit = editAfterUnlockId === contactId
+    setEditAfterUnlockId(null)
+    try {
+      const res = await fetch(`/api/contacts/${contactId}`)
+      if (!res.ok) throw new Error('Failed to load contact')
+      const full: Contact = await res.json()
+      setContacts((prev) => prev.map((c) => (c.id === contactId ? full : c)))
+      setUnlockedIds((prev) => new Set(prev).add(contactId))
+      if (thenEdit) openEdit(full)
+    } catch {
+      toast.error("Couldn't load the contact's details — check your connection and try again")
+    }
+  }
 
   // Group contacts by category — built-ins first (in order), then custom cats alphabetically
   const allCategoryValues = [
@@ -296,7 +327,7 @@ export function ContactsClient({ initialContacts }: ContactsClientProps) {
     const isUnlocked = unlockedIds.has(contact.id)
 
     return (
-      <Card key={contact.id} className={`group cursor-pointer ${isSecured && !isUnlocked ? 'relative overflow-hidden' : ''}`} onDoubleClick={() => isSecured && !isUnlocked ? setUnlockContact(contact) : openEdit(contact)}>
+      <Card key={contact.id} className={`group cursor-pointer ${isSecured && !isUnlocked ? 'relative overflow-hidden' : ''}`} onDoubleClick={() => requestEdit(contact)}>
         <CardHeader className="pb-2">
           <div className="flex items-start justify-between">
             <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
@@ -309,7 +340,7 @@ export function ContactsClient({ initialContacts }: ContactsClientProps) {
             <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
               {isSecured && !isUnlocked && (
                 <button
-                  onClick={() => setUnlockContact(contact)}
+                  onClick={() => askPin(contact, false)}
                   className="text-muted-foreground/40 hover:text-foreground transition-colors p-1"
                   aria-label="Unlock contact"
                 >
@@ -326,7 +357,7 @@ export function ContactsClient({ initialContacts }: ContactsClientProps) {
                 </button>
               )}
               <button
-                onClick={() => openEdit(contact)}
+                onClick={() => requestEdit(contact)}
                 className="text-muted-foreground/40 hover:text-foreground transition-colors p-1"
                 aria-label="Edit contact"
               >
@@ -351,7 +382,7 @@ export function ContactsClient({ initialContacts }: ContactsClientProps) {
                 variant="outline"
                 size="sm"
                 className="mt-2 h-7 text-xs"
-                onClick={() => setUnlockContact(contact)}
+                onClick={() => askPin(contact, false)}
               >
                 <UnlockIcon className="h-3 w-3 mr-1" />
                 Unlock

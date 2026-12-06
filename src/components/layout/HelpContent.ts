@@ -503,6 +503,8 @@ export const HELP_CONTENT: Record<string, HelpPage> = {
           'Enable PIN protection on any contact to keep their details private.',
           'When PIN-protected, the contact card shows as locked — click "Unlock" to enter the PIN.',
           'Once unlocked, the contact remains accessible for 15 minutes.',
+          'A locked contact\'s phone, email, address and notes are never sent to your device until you enter the PIN, so unlocking needs a connection.',
+          'Editing a locked contact (pencil or double-click) asks for the PIN first, then opens the editor.',
           'If you forget your PIN, use the "Forgot PIN?" option to reset it via email.',
         ],
       },

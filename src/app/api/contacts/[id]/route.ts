@@ -1,11 +1,27 @@
 import { withRouteErrors } from '@/lib/route-errors'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { redactPinHash } from '@/lib/pin-redact'
+import { contactForClient } from '@/lib/contact-access'
+import { isEntityLocked } from '@/lib/secure-unlock'
 import { auth } from '@/lib/auth'
 import type { SessionUser } from '@/types'
 import { createAuditLog } from '@/lib/audit-log'
 import { isValidBirthdayDate } from '@/lib/date-engine'
+
+// GET /api/contacts/[id] — one contact; a locked contact's details are only
+// included once this user has unlocked it with the PIN (ContactsClient calls
+// this right after a successful unlock).
+async function _GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const session = await auth()
+  const user = session?.user as SessionUser | undefined
+  if (!user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { id } = await params
+
+  const contact = await prisma.householdContact.findFirst({ where: { id, familyId: user.familyId } })
+  if (!contact) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+  return NextResponse.json(await contactForClient(contact, user.id))
+}
 
 async function _PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await auth()
@@ -19,6 +35,13 @@ async function _PATCH(req: Request, { params }: { params: Promise<{ id: string }
   })
   if (!existing) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
+
+  // A PIN-protected contact can only be edited — or have its PIN changed or
+  // removed — after it has been unlocked (its details aren't sent until then,
+  // so an edit from a locked card would blank them).
+  if (await isEntityLocked('contact', id, user.id, existing.pinHash)) {
+    return NextResponse.json({ error: 'This contact is PIN-protected. Unlock it first.' }, { status: 403 })
   }
 
   if (body.birthday != null && !isValidBirthdayDate(body.birthday)) {
@@ -58,7 +81,7 @@ async function _PATCH(req: Request, { params }: { params: Promise<{ id: string }
     )
   }
 
-  return NextResponse.json(redactPinHash(contact))
+  return NextResponse.json(await contactForClient(contact, user.id))
 }
 
 async function _DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -89,5 +112,6 @@ async function _DELETE(req: Request, { params }: { params: Promise<{ id: string 
 }
 
 
+export const GET = withRouteErrors(_GET)
 export const PATCH = withRouteErrors(_PATCH)
 export const DELETE = withRouteErrors(_DELETE)

@@ -86,7 +86,7 @@ export async function globalSearch(
             },
           ],
         },
-        select: { id: true, name: true, category: true, phone: true },
+        select: { id: true, name: true, category: true, phone: true, pinHash: true },
         orderBy: { name: 'asc' },
         take: TAKE,
       }),
@@ -168,7 +168,7 @@ export async function globalSearch(
     })),
     ...contacts.map((c): SearchResult => ({
       type: 'contact', id: c.id, title: c.name,
-      subtitle: c.phone ?? c.category,
+      subtitle: (c.pinHash ? null : c.phone) ?? c.category, // locked contact: never show its phone
       url: '/contacts',
     })),
     ...documents.map((d): SearchResult => ({

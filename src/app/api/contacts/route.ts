@@ -1,7 +1,7 @@
 import { withRouteErrors } from '@/lib/route-errors'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { redactPinHash } from '@/lib/pin-redact'
+import { contactForClient } from '@/lib/contact-access'
 import { auth } from '@/lib/auth'
 import type { SessionUser } from '@/types'
 import { createAuditLog } from '@/lib/audit-log'
@@ -17,7 +17,7 @@ async function _GET() {
     orderBy: [{ category: 'asc' }, { name: 'asc' }],
   })
 
-  return NextResponse.json(contacts.map(redactPinHash))
+  return NextResponse.json(await Promise.all(contacts.map((c) => contactForClient(c, user.id))))
 }
 
 async function _POST(req: Request) {
@@ -64,7 +64,7 @@ async function _POST(req: Request) {
     { contact: { name, category } }
   )
 
-  return NextResponse.json(redactPinHash(contact), { status: 201 })
+  return NextResponse.json(await contactForClient(contact, user.id), { status: 201 })
 }
 
 export const GET = withRouteErrors(_GET)

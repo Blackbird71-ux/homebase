@@ -1,6 +1,6 @@
 import { requireSession } from '@/lib/auth-helpers'
 import { prisma } from '@/lib/prisma'
-import { redactPinHash } from '@/lib/pin-redact'
+import { contactForClient } from '@/lib/contact-access'
 import { ContactsClient } from './ContactsClient'
 import { PageHero } from '@/components/shared/PageHero'
 
@@ -11,6 +11,8 @@ export default async function ContactsPage() {
     where: { familyId: user.familyId },
     orderBy: [{ category: 'asc' }, { name: 'asc' }],
   })
+  // Locked contacts arrive without their details until unlocked with the PIN
+  const safeContacts = await Promise.all(contacts.map((c) => contactForClient(c, user.id)))
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -19,8 +21,8 @@ export default async function ContactsPage() {
       </div>
       <div className="flex-1 overflow-y-auto p-6 pt-4">
         <ContactsClient
-          initialContacts={contacts.map((c) => ({
-            ...redactPinHash(c),
+          initialContacts={safeContacts.map((c) => ({
+            ...c,
             createdAt: c.createdAt.toISOString(),
             updatedAt: c.updatedAt.toISOString(),
           }))}
