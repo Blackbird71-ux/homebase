@@ -18,6 +18,7 @@ import { AlertTriangle, Download, Database, RotateCcw, RefreshCw } from 'lucide-
 import { toast } from 'sonner'
 import { useFamilyTimezone } from '@/hooks/useFamilyTimezone'
 import { formatInTz } from '@/lib/timezone'
+import { OfflineAccessCard } from './OfflineAccessCard'
 
 interface CoziImport {
   id: string
@@ -210,6 +211,8 @@ export function DataTab({ coziImports, userEmail }: DataTabProps) {
 
   return (
     <div className="space-y-6">
+      <OfflineAccessCard />
+
       {/* Export */}
       <Card>
         <CardHeader>

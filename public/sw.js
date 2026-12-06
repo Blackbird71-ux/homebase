@@ -1,4 +1,4 @@
-// Homebase Service Worker — v10
+// Homebase Service Worker — v11
 //
 // Lessons applied from Memories offline implementation:
 //   - Two-cache architecture (shell + api) — simpler than three caches
@@ -58,6 +58,23 @@
 //   - Fix: the 12h full-warm timestamp is written at the START of the sweep, not
 //     the end — an interrupted warm (~300 sequential fetches) used to leave the
 //     timestamp unwritten, restarting the entire flood on every page load.
+// v11 additions (whole-app offline):
+//   - Fix: the navigate and static-asset handlers cloned the response AFTER
+//     handing it to the page (inside a later .then). By then the browser had
+//     started reading the body, clone() threw and the silent .catch() hid it —
+//     so pages visited online and the app's JS/CSS chunks were never cached.
+//     Only the warm sweep's pages were, and their chunks lived only in the
+//     browser HTTP cache (evicted on phones → "This page couldn't load").
+//     Clones are now taken synchronously, before the response is returned.
+//   - WARM_PAGES covers every app route (finance sub-pages, settings, today,
+//     habits, …) plus note and trip detail pages from /api/warm, and each warmed
+//     page's /_next/static JS/CSS is cached too — a page is only usable offline
+//     if its code is.
+//   - Warm runs 4 fetches at a time (was sequential), one run at a time.
+//   - WARM_CACHE { force: true } runs a full warm now (Settings → Data →
+//     "Make available offline"), ignoring the 12h throttle and Data Saver, and
+//     posts WARM_PROGRESS / WARM_DONE to open windows. WARM_STATUS replies with
+//     the last completed full warm and whether one is running.
 
 const SHELL_CACHE = 'homebase-shell-v10';
 const API_CACHE   = 'homebase-api-v10';
@@ -72,25 +89,72 @@ const PRECACHE_URLS = [
   '/icon-512.png',
 ];
 
-// Pages warmed on activation so they work offline even before first visit.
-// Covers every primary nav route (see Sidebar.tsx) — not just a handful — so the
-// whole app is reachable offline. Warmed sequentially and best-effort; auth-gated
-// routes simply skip if the warm fetch isn't authenticated yet.
+// Pages warmed so they work offline even before first visit: every app route
+// (src/app/(app)/**/page.tsx, except token/one-off pages), most-used first so an
+// interrupted warm still covers the important ones. Best-effort; a page that
+// redirects or errors (e.g. an admin page for a member) is simply skipped.
+// Dynamic detail pages (recipes, notes, trips) come from /api/warm.
 const WARM_PAGES = [
   '/home',
+  '/today',
   '/calendar',
   '/chores',
   '/lists',
   '/recipes',
   '/meal-plan',
-  '/finance',
+  '/notes',
   '/contacts',
   '/documents',
   '/trips',
-  '/notes',
   '/wishlists',
   '/maintenance',
+  '/habits',
+  '/pantry',
+  '/pocket-money',
+  '/location',
+  '/budget-planner',
+  '/finance',
+  '/finance/accounts',
+  '/finance/transactions',
+  '/finance/bills',
+  '/finance/paid-bills',
+  '/finance/income',
+  '/finance/income/received',
+  '/finance/templates',
+  '/finance/drafts',
+  '/finance/journals',
+  '/finance/budget',
+  '/finance/goals',
+  '/finance/insights',
+  '/finance/reports',
+  '/finance/profit-loss',
+  '/finance/annual-pnl',
+  '/finance/balance-sheet',
+  '/finance/trial-balance',
+  '/finance/tax-report',
+  '/finance/bas',
+  '/finance/accounts-payable',
+  '/finance/accounts-receivable',
+  '/finance/vendor-statement',
+  '/finance/prepayments',
+  '/finance/categories',
+  '/finance/contacts',
+  '/finance/entities',
+  '/finance/locations',
+  '/finance/members',
+  '/finance/simple-budget-planner',
+  '/finance/admin',
+  '/settings',
+  '/settings/general',
+  '/settings/categories',
+  '/settings/tags',
+  '/settings/integrations',
+  '/admin',
 ];
+
+// Parallel fetches during a warm — fast enough to finish while the browser
+// keeps the SW alive, gentle enough on the NAS and on mobile data.
+const WARM_CONCURRENCY = 4;
 
 // Number of recipe detail pages warmed with full HTML + RSC on activation.
 // Recipes beyond this depth are warmed RSC-only (see warmCaches step 2).
@@ -140,7 +204,7 @@ self.addEventListener('activate', (event) => {
         Promise.all(keys.filter((k) => !ALL_CACHES.includes(k)).map((k) => caches.delete(k))),
       )
       .then(() => self.clients.claim())
-      .then(() => warmCaches({ fullWarm: true })),
+      .then(() => startWarm(true)),
   );
 });
 
@@ -157,6 +221,41 @@ self.addEventListener('activate', (event) => {
 //   2. RSC payload → API_CACHE under ?__rsc_cache key (serves client-side
 //      navigation offline — without this, Next.js receives HTML in place of
 //      an RSC response, fails to parse it, and shows a broken partial page)
+// One warm at a time. A request for a full warm while only a data warm is
+// running queues behind it; anything else joins the run in progress.
+let warmRun = null; // { full: boolean, promise: Promise }
+
+function startWarm(fullWarm) {
+  if (warmRun && (warmRun.full || !fullWarm)) return warmRun.promise;
+  const previous = warmRun ? warmRun.promise : Promise.resolve();
+  const run = { full: fullWarm, promise: null };
+  run.promise = previous
+    .catch(() => {})
+    .then(() => warmCaches({ fullWarm }))
+    .finally(() => { if (warmRun === run) warmRun = null; });
+  warmRun = run;
+  return run.promise;
+}
+
+async function postToClients(message) {
+  try {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    windows.forEach((client) => client.postMessage(message));
+  } catch {}
+}
+
+// Run fn over items with at most `limit` in flight.
+async function runPool(items, limit, fn) {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      try { await fn(item); } catch {}
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
 async function warmCaches({ fullWarm }) {
   const shellCache = await caches.open(SHELL_CACHE);
   const apiCache   = await caches.open(API_CACHE);
@@ -177,6 +276,11 @@ async function warmCaches({ fullWarm }) {
   }
 
   if (!fullWarm) return;
+  if (!warmData) {
+    // Offline or signed out — nothing useful can be fetched.
+    await postToClients({ type: 'WARM_DONE', ok: false });
+    return;
+  }
 
   // Mark the full warm BEFORE the expensive tier, not after. The sweep below is
   // ~300 sequential fetches taking a minute or more; if the SW is killed mid-warm
@@ -186,39 +290,70 @@ async function warmCaches({ fullWarm }) {
   // up to 12h — acceptable for a best-effort offline cache. Only marked when the
   // warm manifest loaded (signed in + online), so a pre-auth attempt still
   // retries on the next load.
-  if (warmData) await markFullWarm(apiCache);
+  await markFullWarm(apiCache);
 
-  // Tier 2 — full warm. Step 1: main navigation pages (HTML + RSC).
-  for (const url of WARM_PAGES) {
-    await warmPage(url, shellCache, apiCache);
-  }
+  // Tier 2 — full warm.
+  // Full HTML + RSC for every app route, note/trip detail pages and the newest
+  // MAX_RECIPE_WARM recipes; RSC-only for the remaining recipes (client-side
+  // navigation from the warmed /recipes list works offline for every recipe).
+  const recipeIds = warmData.recipeIds || [];
+  const fullPages = [
+    ...WARM_PAGES,
+    ...(warmData.noteIds || []).map((id) => '/notes/' + id),
+    ...(warmData.tripIds || []).map((id) => '/trips/' + id),
+    ...recipeIds.slice(0, MAX_RECIPE_WARM).map((id) => '/recipes/' + id),
+  ];
+  const rscOnlyPages = recipeIds.slice(MAX_RECIPE_WARM).map((id) => '/recipes/' + id);
+  const images = (warmData.recipeImages || [])
+    .filter((img) => !img.alreadyCached && img.cachePath) // only cacheable, not yet on the server
+    .map((img) => self.location.origin + '/api/images/' + img.cachePath + '?url=' + encodeURIComponent(img.url));
 
-  // Step 2: recipe detail pages + images from the warm manifest.
-  if (warmData) {
-    // Full HTML + RSC for the newest MAX_RECIPE_WARM, RSC-only for the rest —
-    // client-side navigation from the warmed /recipes list page works offline
-    // for every recipe, at a fraction of the warm cost.
-    const recipeIds = warmData.recipeIds || [];
-    for (const id of recipeIds.slice(0, MAX_RECIPE_WARM)) {
-      await warmPage('/recipes/' + id, shellCache, apiCache);
-    }
-    for (const id of recipeIds.slice(MAX_RECIPE_WARM)) {
-      await warmPageRsc('/recipes/' + id, apiCache);
-    }
+  const assets = new Set(); // /_next/static files the warmed pages load
+  const total = fullPages.length + rscOnlyPages.length;
+  let done = 0;
+  let pagesOk = 0;
+  const progress = (phase) => postToClients({ type: 'WARM_PROGRESS', phase, done, total });
 
-    // Warm recipe images into the shell cache
-    const images = warmData.recipeImages || [];
-    for (const img of images) {
-      if (img.alreadyCached) continue;
-      // Only warm cacheable images (those with a cachePath)
-      if (!img.cachePath) continue;
-      const imgUrl = self.location.origin + '/api/images/' + img.cachePath + '?url=' + encodeURIComponent(img.url);
-      try {
-        const res = await fetch(imgUrl, { credentials: 'include' });
-        if (res.ok) await shellCache.put(imgUrl, res).catch(() => {});
-      } catch {}
+  await runPool(fullPages, WARM_CONCURRENCY, async (url) => {
+    if (await warmPage(url, shellCache, apiCache, assets)) pagesOk++;
+    done++;
+    progress('pages');
+  });
+  await runPool(rscOnlyPages, WARM_CONCURRENCY, async (url) => {
+    await warmPageRsc(url, apiCache);
+    done++;
+    progress('pages');
+  });
+
+  // The JS/CSS chunks those pages need — without them a cached page can't run.
+  const assetList = [...assets];
+  let assetsDone = 0;
+  await runPool(assetList, WARM_CONCURRENCY, async (url) => {
+    if (!(await shellCache.match(url))) {
+      const res = await fetch(url);
+      if (res.ok) await shellCache.put(url, res).catch(() => {});
     }
-  }
+    assetsDone++;
+    if (assetsDone % 10 === 0 || assetsDone === assetList.length) {
+      postToClients({ type: 'WARM_PROGRESS', phase: 'files', done: assetsDone, total: assetList.length });
+    }
+  });
+
+  await runPool(images, WARM_CONCURRENCY, async (imgUrl) => {
+    const res = await fetch(imgUrl, { credentials: 'include' });
+    if (res.ok) await shellCache.put(imgUrl, res).catch(() => {});
+  });
+
+  await markWarmComplete(apiCache);
+  await postToClients({ type: 'WARM_DONE', ok: true, pages: pagesOk, files: assetList.length });
+}
+
+// /_next/static URLs referenced by a page's HTML (script src, link href,
+// preloads, and chunk lists inside the inline RSC payload).
+function collectAssets(html, assets) {
+  const re = /\/_next\/static\/[^"'\s\\<>()]+/g;
+  let m;
+  while ((m = re.exec(html))) assets.add(self.location.origin + m[0]);
 }
 
 // Warm the data API URLs into the API cache. Each fetch revalidates with
@@ -244,16 +379,29 @@ async function fullWarmDue(apiCache) {
   }
 }
 
-async function markFullWarm(apiCache) {
+async function readWarmMeta(apiCache) {
   try {
+    const meta = await apiCache.match(WARM_META_URL);
+    return meta ? await meta.json() : {};
+  } catch {
+    return {};
+  }
+}
+
+async function writeWarmMeta(apiCache, patch) {
+  try {
+    const data = { ...(await readWarmMeta(apiCache)), ...patch };
     await apiCache.put(
       WARM_META_URL,
-      new Response(JSON.stringify({ lastFullWarm: Date.now() }), {
-        headers: { 'Content-Type': 'application/json' },
-      }),
+      new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } }),
     );
   } catch {}
 }
+
+// lastFullWarm: when the last full warm STARTED (drives the 12h throttle).
+// lastCompleteWarm: when one last FINISHED (shown in Settings).
+const markFullWarm = (apiCache) => writeWarmMeta(apiCache, { lastFullWarm: Date.now() });
+const markWarmComplete = (apiCache) => writeWarmMeta(apiCache, { lastCompleteWarm: Date.now() });
 
 // Conditional fetch: replay the GET with If-None-Match from the cached copy.
 // 304 → serve the cached body (no data transferred); 200 → update the cache.
@@ -275,14 +423,23 @@ async function fetchWithRevalidate(request, cache) {
   return res;
 }
 
-// Warm a single page: fetch both full HTML and RSC payload
-async function warmPage(url, shellCache, apiCache) {
-  // Full HTML
+// Warm a single page: full HTML + RSC payload, collecting the static files the
+// HTML references. Returns true when the HTML was cached. A redirected response
+// (e.g. signed out → /login, or a member opening an admin page) is not cached —
+// it would serve the wrong page for this URL offline.
+async function warmPage(url, shellCache, apiCache, assets) {
+  let ok = false;
   try {
     const res = await fetch(url, { credentials: 'include' });
-    if (res.ok) await shellCache.put(url, res).catch(() => {});
+    if (res.ok && !res.redirected) {
+      const html = await res.clone().text();
+      await shellCache.put(url, res);
+      if (assets) collectAssets(html, assets);
+      ok = true;
+    }
   } catch {}
-  await warmPageRsc(url, apiCache);
+  if (ok) await warmPageRsc(url, apiCache);
+  return ok;
 }
 
 // Warm only the RSC payload — RSC: 1 tells Next.js to return the component
@@ -315,7 +472,7 @@ self.addEventListener('sync', (event) => {
 // every page while online.
 self.addEventListener('periodicsync', (event) => {
   if (event.tag === 'homebase-cache-warm') {
-    event.waitUntil(warmCaches({ fullWarm: true }));
+    event.waitUntil(startWarm(true));
   }
 });
 
@@ -333,12 +490,27 @@ self.addEventListener('message', (event) => {
   // Client-triggered cache warm-up (page load, reconnect). Data APIs warm every
   // time (cheap — 304s); the expensive page/image warm only when 12h have passed
   // since the last one, and never when the client reports Data Saver is on.
+  // { force: true } (Settings → "Make available offline") runs the full warm now.
   if (event.data?.type === 'WARM_CACHE') {
     event.waitUntil(
       (async () => {
         const apiCache = await caches.open(API_CACHE);
-        const fullWarm = !event.data.saveData && (await fullWarmDue(apiCache));
-        await warmCaches({ fullWarm });
+        const fullWarm = event.data.force === true
+          || (!event.data.saveData && (await fullWarmDue(apiCache)));
+        await startWarm(fullWarm);
+      })(),
+    );
+  }
+  // Settings asks when the app was last fully saved for offline use.
+  if (event.data?.type === 'WARM_STATUS' && event.source) {
+    event.waitUntil(
+      (async () => {
+        const meta = await readWarmMeta(await caches.open(API_CACHE));
+        event.source.postMessage({
+          type: 'WARM_STATUS',
+          lastCompleteWarm: meta.lastCompleteWarm || null,
+          running: !!(warmRun && warmRun.full),
+        });
       })(),
     );
   }
@@ -482,9 +654,12 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(event.request)
         .then((res) => {
-          if (res.ok) {
+          // Clone NOW, before the page starts reading the body — cloning later
+          // (inside caches.open().then) throws "body already used".
+          if (res.ok && !res.redirected) {
+            const copy = res.clone();
             caches.open(SHELL_CACHE)
-              .then((cache) => cache.put(event.request, res.clone()))
+              .then((cache) => cache.put(event.request, copy))
               .catch(() => {});
           }
           return res;
@@ -502,8 +677,9 @@ self.addEventListener('fetch', (event) => {
         if (cached) return cached;
         return fetch(event.request).then((res) => {
           if (res.ok) {
+            const copy = res.clone(); // before returning — see navigate handler
             caches.open(SHELL_CACHE)
-              .then((cache) => cache.put(event.request, res.clone()))
+              .then((cache) => cache.put(event.request, copy))
               .catch(() => {});
           }
           return res;

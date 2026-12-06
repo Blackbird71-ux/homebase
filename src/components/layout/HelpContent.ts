@@ -29,6 +29,14 @@ export const HELP_CONTENT: Record<string, HelpPage> = {
         ],
       },
       {
+        title: 'Sticky Notes',
+        items: [
+          'The Family Note card is shared with everyone in the family; My Note is just for you. Both save automatically as you type.',
+          'Offline, your changes show "Saved offline" and sync automatically when you reconnect — even if you reload the page in between.',
+          'If two people edit the Family Note, the last save wins.',
+        ],
+      },
+      {
         title: 'Weekly Summary',
         items: [
           'The weekly summary card shows a snapshot of events, meals, and todos for the current week.',
@@ -1323,6 +1331,14 @@ export const HELP_CONTENT: Record<string, HelpPage> = {
           'Restore from a backup file — this replaces all current data.',
           'Export all family data as a JSON file for portability.',
           'View a history of Cozi calendar imports (dates and event counts).',
+        ],
+      },
+      {
+        title: 'Offline Access',
+        items: [
+          'Data → "Make available offline" saves every page, its app files and the latest lists, calendar, chores and meal plan on this device now — do it before a trip. It also refreshes automatically about every 12 hours.',
+          'The card shows progress while saving and when this device was last fully saved. Each device and browser is saved separately.',
+          'Offline, pages that load their figures live (documents, finance, most settings) open but need a connection for their data. PIN-protected notes are never saved on the device.',
         ],
       },
       {

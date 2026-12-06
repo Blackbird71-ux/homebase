@@ -24,6 +24,8 @@ import { scopeDateRange } from '@/hooks/meal-plan/types'
  *                                 // The SW warms full HTML+RSC for the first 20 and
  *                                 // RSC-only for the rest (client-nav offline coverage).
  *   recipeImages: { url: string, cachePath: string | null }[],  // Recipe image URLs for pre-caching
+ *   noteIds: string[],            // Note detail pages to warm (visible to this user, not PIN-protected, newest first)
+ *   tripIds: string[],            // Trip detail pages to warm (newest first)
  *   warmPages: string[],          // Main nav pages (same as WARM_PAGES in SW)
  *   apiUrls: string[]             // Data API URLs to warm into the SW API cache
  * }
@@ -72,13 +74,32 @@ async function _GET() {
     ]
   }
 
-  // Newest first, capped at 200 to bound the SW warm pass
-  const recipes = await prisma.recipe.findMany({
-    where: { familyId: user.familyId },
-    orderBy: { createdAt: 'desc' },
-    take: 200,
-    select: { id: true, image: true },
-  })
+  // Newest first, capped to bound the SW warm pass
+  const [recipes, notes, trips] = await Promise.all([
+    prisma.recipe.findMany({
+      where: { familyId: user.familyId },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      select: { id: true, image: true },
+    }),
+    prisma.note.findMany({
+      where: {
+        familyId: user.familyId,
+        isArchived: false,
+        pinHash: null, // never cache a PIN-protected note's page on the device
+        OR: [{ isPrivate: false }, { createdBy: user.id }],
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 100,
+      select: { id: true },
+    }),
+    prisma.trip.findMany({
+      where: { familyId: user.familyId },
+      orderBy: { startDate: 'desc' },
+      take: 30,
+      select: { id: true },
+    }),
+  ])
 
   const recipeIds = recipes.map((r) => r.id)
 
@@ -99,6 +120,8 @@ async function _GET() {
   return NextResponse.json({
     recipeIds,
     recipeImages,
+    noteIds: notes.map((n) => n.id),
+    tripIds: trips.map((t) => t.id),
     warmPages: [
       '/meal-plan',
       '/recipes',
