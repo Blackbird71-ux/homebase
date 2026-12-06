@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
 import type { SessionUser } from '@/types'
-import { hashPin } from '@/lib/secure-unlock'
+import { hashPin, isEntityLocked } from '@/lib/secure-unlock'
 import { unlink } from 'fs/promises'
 import { join } from 'path'
 import { createAuditLog } from '@/lib/audit-log'
@@ -45,6 +45,7 @@ async function _GET(
 
   return NextResponse.json({
     ...document,
+    pinHash: undefined, // never send the hash to the browser
     isSecured: !!document.pinHash,
     expiryDate: document.expiryDate?.toISOString() ?? null,
     createdAt: document.createdAt.toISOString(),
@@ -66,6 +67,12 @@ async function _PATCH(
   })
   if (!existing) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
+
+  // A PIN-protected document can only be edited — or have its PIN changed or
+  // removed — after it has been unlocked.
+  if (await isEntityLocked('document', id, user.id, existing.pinHash)) {
+    return NextResponse.json({ error: 'This document is PIN-protected. Unlock it first.' }, { status: 403 })
   }
 
   const body = await req.json()
@@ -122,6 +129,7 @@ async function _PATCH(
 
   return NextResponse.json({
     ...updated,
+    pinHash: undefined, // never send the hash to the browser
     isSecured: !!updated.pinHash,
     expiryDate: updated.expiryDate?.toISOString() ?? null,
     createdAt: updated.createdAt.toISOString(),
@@ -143,6 +151,11 @@ async function _DELETE(
   })
   if (!existing) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
+
+  // Deleting a PIN-protected document needs the PIN, same as viewing or editing it
+  if (await isEntityLocked('document', id, user.id, existing.pinHash)) {
+    return NextResponse.json({ error: 'This document is PIN-protected. Unlock it first.' }, { status: 403 })
   }
 
   // Delete the file from disk

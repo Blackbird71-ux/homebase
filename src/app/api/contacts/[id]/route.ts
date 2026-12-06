@@ -97,6 +97,11 @@ async function _DELETE(req: Request, { params }: { params: Promise<{ id: string 
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
+  // Deleting a PIN-protected contact needs the PIN, same as viewing or editing it
+  if (await isEntityLocked('contact', id, user.id, existing.pinHash)) {
+    return NextResponse.json({ error: 'This contact is PIN-protected. Unlock it first.' }, { status: 403 })
+  }
+
   await prisma.householdContact.delete({ where: { id } })
 
   void createAuditLog(

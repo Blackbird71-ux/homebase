@@ -13,6 +13,7 @@ import { PlusIcon, SearchIcon, FilterIcon, XIcon, LockIcon, UsersIcon, ShieldChe
 import { toast } from 'sonner'
 import { listenAppEvent, AppEvents } from '@/lib/app-events'
 import { PillNav } from '@/components/shared/PillNav'
+import { SecureUnlockDialog } from '@/components/shared/SecureUnlockDialog'
 
 interface Note {
   id: string
@@ -214,6 +215,14 @@ export function NotesClient({ initialNotes, initialCategories, currentUserId, ta
     }
   }
 
+  // PIN-protected note: ask for the PIN, then delete (the server refuses otherwise)
+  const [deleteAfterUnlock, setDeleteAfterUnlock] = useState<Note | null>(null)
+  const requestDeleteNote = (id: string) => {
+    const note = notes.find((n) => n.id === id)
+    if (note?.isSecured) setDeleteAfterUnlock(note)
+    else void handleDeleteNote(id)
+  }
+
   const handleDeleteNote = async (id: string) => {
     if (!confirm('Are you sure you want to delete this note?')) return
 
@@ -226,7 +235,7 @@ export function NotesClient({ initialNotes, initialCategories, currentUserId, ta
         throw new Error('Failed to delete note')
       }
 
-      setNotes(notes.filter(note => note.id !== id))
+      setNotes((prev) => prev.filter(note => note.id !== id))
       toast.success('Note deleted successfully')
     } catch (error) {
       console.error('Error deleting note:', error)
@@ -464,7 +473,7 @@ export function NotesClient({ initialNotes, initialCategories, currentUserId, ta
               key={note.id}
               {...note}
               tagColors={tagColors}
-              onDelete={handleDeleteNote}
+              onDelete={requestDeleteNote}
               onEdit={handleEditNote}
               onArchive={handleArchiveNote}
               onPin={handlePinNote}
@@ -508,6 +517,17 @@ export function NotesClient({ initialNotes, initialCategories, currentUserId, ta
           </div>
         </DrawerContent>
       </Drawer>
+
+      {deleteAfterUnlock && (
+        <SecureUnlockDialog
+          open={!!deleteAfterUnlock}
+          onOpenChange={(open) => { if (!open) setDeleteAfterUnlock(null) }}
+          entityType="note"
+          entityId={deleteAfterUnlock.id}
+          entityName={deleteAfterUnlock.title}
+          onUnlocked={() => void handleDeleteNote(deleteAfterUnlock.id)}
+        />
+      )}
     </div>
   )
 }

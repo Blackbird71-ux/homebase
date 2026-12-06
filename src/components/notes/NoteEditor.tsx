@@ -111,7 +111,8 @@ export function NoteEditor({
       newTagColors: Object.keys(pendingTagColors).length > 0 ? pendingTagColors : undefined,
       isPrivate,
       isArchived,
-      pin: hasPin && pinCode ? pinCode : undefined,
+      // new PIN → set it; switched off on a protected note → remove it (null); else unchanged
+      pin: hasPin ? (pinCode || undefined) : (initialPinHash ? null : undefined),
     })
   }
 

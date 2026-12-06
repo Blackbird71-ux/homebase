@@ -113,7 +113,8 @@ export function DocumentCard({ document, onDeleted, onUpdated }: DocumentCardPro
     document.expiryDate ? document.expiryDate.slice(0, 10) : ''
   )
   const [editRemindBefore, setEditRemindBefore] = useState(String(document.remindBefore))
-  const [editHasPin, setEditHasPin] = useState(!!(document as DocumentData & { pinHash?: string | null }).pinHash)
+  // The PIN hash is never sent to the browser — isSecured says whether one is set
+  const [editHasPin, setEditHasPin] = useState(!!document.isSecured)
   const [editPinCode, setEditPinCode] = useState('')
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -124,6 +125,15 @@ export function DocumentCard({ document, onDeleted, onUpdated }: DocumentCardPro
   // Unlock state
   const [isUnlocked, setIsUnlocked] = useState(false)
   const [showUnlockDialog, setShowUnlockDialog] = useState(false)
+  // Editing or deleting a locked document asks for the PIN first, then carries on
+  const [afterUnlock, setAfterUnlock] = useState<'edit' | 'delete' | null>(null)
+  const needsPin = document.isSecured && !isUnlocked
+  function requestEdit() {
+    if (needsPin) { setAfterUnlock('edit'); setShowUnlockDialog(true) } else setEditOpen(true)
+  }
+  function requestDelete() {
+    if (needsPin) { setAfterUnlock('delete'); setShowUnlockDialog(true) } else setDeleteOpen(true)
+  }
 
   // Lock the document by calling the lock API and updating local state
   const handleLock = useCallback(async () => {
@@ -173,6 +183,8 @@ export function DocumentCard({ document, onDeleted, onUpdated }: DocumentCardPro
         if (editPinCode) {
           body.pin = editPinCode
         }
+      } else if (document.isSecured) {
+        body.pin = null // switched off → remove PIN protection
       }
       const res = await fetch(`/api/documents/${document.id}`, {
         method: 'PATCH',
@@ -208,7 +220,7 @@ export function DocumentCard({ document, onDeleted, onUpdated }: DocumentCardPro
 
   return (
     <>
-      <Card size="sm" className="relative cursor-pointer" onDoubleClick={() => document.isSecured && !isUnlocked ? setShowUnlockDialog(true) : setEditOpen(true)}>
+      <Card size="sm" className="relative cursor-pointer" onDoubleClick={requestEdit}>
         {document.isSecured && (
           <div className="absolute top-2 left-2 flex items-center gap-1 text-xs text-green-600 bg-green-100 dark:text-green-400 dark:bg-green-900/40 px-2 py-0.5 rounded-full z-10">
             <ShieldCheckIcon className="h-3 w-3" />
@@ -259,7 +271,7 @@ export function DocumentCard({ document, onDeleted, onUpdated }: DocumentCardPro
           )}
           <div className="flex items-center gap-1 mt-3">
             {document.isSecured && !isUnlocked ? (
-              <Button variant="ghost" size="xs" onClick={() => setShowUnlockDialog(true)}>
+              <Button variant="ghost" size="xs" onClick={() => { setAfterUnlock(null); setShowUnlockDialog(true) }}>
                 <LockIcon className="h-3 w-3 mr-1" />
                 Unlock to Download
               </Button>
@@ -279,11 +291,11 @@ export function DocumentCard({ document, onDeleted, onUpdated }: DocumentCardPro
               <Eye className="h-3 w-3 mr-1" />
               View
             </Button>
-            <Button variant="ghost" size="xs" onClick={() => setEditOpen(true)}>
+            <Button variant="ghost" size="xs" onClick={requestEdit}>
               <Edit3 className="h-3 w-3 mr-1" />
               Edit
             </Button>
-            <Button variant="ghost" size="xs" className="text-destructive hover:text-destructive" onClick={() => setDeleteOpen(true)}>
+            <Button variant="ghost" size="xs" className="text-destructive hover:text-destructive" onClick={requestDelete}>
               <Trash2 className="h-3 w-3 mr-1" />
               Delete
             </Button>
@@ -400,6 +412,9 @@ export function DocumentCard({ document, onDeleted, onUpdated }: DocumentCardPro
           onUnlocked={() => {
             setIsUnlocked(true)
             setShowUnlockDialog(false)
+            if (afterUnlock === 'edit') setEditOpen(true)
+            if (afterUnlock === 'delete') setDeleteOpen(true)
+            setAfterUnlock(null)
           }}
         />
       )}

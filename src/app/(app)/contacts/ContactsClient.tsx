@@ -98,19 +98,25 @@ export function ContactsClient({ initialContacts }: ContactsClientProps) {
   // Unlock state
   const [unlockContact, setUnlockContact] = useState<Contact | null>(null)
   const [unlockedIds, setUnlockedIds] = useState<Set<string>>(new Set())
-  // Contact whose editor should open once its PIN has been entered
-  const [editAfterUnlockId, setEditAfterUnlockId] = useState<string | null>(null)
+  // What to do once a locked contact's PIN has been entered (edit / delete)
+  const [afterUnlock, setAfterUnlock] = useState<{ id: string; action: 'edit' | 'delete' } | null>(null)
 
   // A locked contact's details aren't sent to the browser until it's unlocked,
   // so editing one asks for the PIN first and then opens the editor with the
   // real details (editing the blanked copy would wipe them).
-  function askPin(contact: Contact, thenEdit: boolean) {
-    setEditAfterUnlockId(thenEdit ? contact.id : null)
+  // Deleting a locked contact needs the PIN too (the server refuses otherwise).
+  function askPin(contact: Contact, then?: 'edit' | 'delete') {
+    setAfterUnlock(then ? { id: contact.id, action: then } : null)
     setUnlockContact(contact)
   }
+  const isLockedOnScreen = (contact: Contact) => !!contact.pinHash && !unlockedIds.has(contact.id)
   function requestEdit(contact: Contact) {
-    if (contact.pinHash && !unlockedIds.has(contact.id)) askPin(contact, true)
+    if (isLockedOnScreen(contact)) askPin(contact, 'edit')
     else openEdit(contact)
+  }
+  function requestDelete(contact: Contact) {
+    if (isLockedOnScreen(contact)) askPin(contact, 'delete')
+    else void handleDelete(contact.id, contact.name)
   }
 
   // ?edit=<id> deep link (e.g. from calendar birthday → contact conversion):
@@ -243,6 +249,8 @@ export function ContactsClient({ initialContacts }: ContactsClientProps) {
           body.pin = pin
         }
         // If editing and pinEnabled but no new pin provided, keep existing pin
+      } else if (editingContact?.pinHash) {
+        body.pin = null // switched off → remove PIN protection
       }
 
       const url = editingContact ? `/api/contacts/${editingContact.id}` : '/api/contacts'
@@ -287,15 +295,16 @@ export function ContactsClient({ initialContacts }: ContactsClientProps) {
   // PIN accepted: fetch the details the server withheld, then show them
   // (and open the editor if that's what the PIN was asked for).
   async function handleUnlocked(contactId: string) {
-    const thenEdit = editAfterUnlockId === contactId
-    setEditAfterUnlockId(null)
+    const then = afterUnlock?.id === contactId ? afterUnlock.action : null
+    setAfterUnlock(null)
     try {
       const res = await fetch(`/api/contacts/${contactId}`)
       if (!res.ok) throw new Error('Failed to load contact')
       const full: Contact = await res.json()
       setContacts((prev) => prev.map((c) => (c.id === contactId ? full : c)))
       setUnlockedIds((prev) => new Set(prev).add(contactId))
-      if (thenEdit) openEdit(full)
+      if (then === 'edit') openEdit(full)
+      if (then === 'delete') void handleDelete(full.id, full.name)
     } catch {
       toast.error("Couldn't load the contact's details — check your connection and try again")
     }
@@ -340,7 +349,7 @@ export function ContactsClient({ initialContacts }: ContactsClientProps) {
             <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
               {isSecured && !isUnlocked && (
                 <button
-                  onClick={() => askPin(contact, false)}
+                  onClick={() => askPin(contact)}
                   className="text-muted-foreground/40 hover:text-foreground transition-colors p-1"
                   aria-label="Unlock contact"
                 >
@@ -364,7 +373,7 @@ export function ContactsClient({ initialContacts }: ContactsClientProps) {
                 <PencilIcon className="h-3.5 w-3.5" />
               </button>
               <button
-                onClick={() => handleDelete(contact.id, contact.name)}
+                onClick={() => requestDelete(contact)}
                 className="text-muted-foreground/40 hover:text-destructive transition-colors p-1"
                 aria-label="Delete contact"
               >
@@ -382,7 +391,7 @@ export function ContactsClient({ initialContacts }: ContactsClientProps) {
                 variant="outline"
                 size="sm"
                 className="mt-2 h-7 text-xs"
-                onClick={() => askPin(contact, false)}
+                onClick={() => askPin(contact)}
               >
                 <UnlockIcon className="h-3 w-3 mr-1" />
                 Unlock

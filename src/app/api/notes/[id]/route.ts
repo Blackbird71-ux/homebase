@@ -228,6 +228,11 @@ async function _DELETE(
     )
   }
 
+  // Deleting a PIN-protected note needs the PIN, same as viewing or editing it
+  if (await isEntityLocked('note', id, user.id, existingNote.pinHash)) {
+    return NextResponse.json({ error: 'This note is PIN-protected. Unlock it first.' }, { status: 403 })
+  }
+
   await prisma.note.delete({
     where: { id },
   })
