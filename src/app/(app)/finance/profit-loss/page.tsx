@@ -3,7 +3,7 @@
 import { useRef } from 'react'
 import {
   ChevronLeft, ChevronRight, ArrowLeft, TrendingUp, TrendingDown, DollarSign,
-  ReceiptText, List, X, FileOutput,
+  ReceiptText, List, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatInTz } from '@/lib/timezone'
@@ -11,13 +11,12 @@ import { PrintButton } from '@/components/print/PrintButton'
 import { formatCurrency } from '@/lib/financeShared'
 import { PrintWrapper } from '@/components/print/PrintWrapper'
 import { ExcelButton } from '@/components/print/ExcelButton'
-import { Button } from '@/components/ui/button'
+import { PdfExportButton } from '@/components/print/PdfExportButton'
 import { buildProfitLossWorkbook } from '@/lib/excel/profit-loss-excel'
 import { useProfitLoss } from '@/hooks/finance/useProfitLoss'
 import { useFamilyTimezone } from '@/hooks/useFamilyTimezone'
 import { PageHero } from '@/components/shared/PageHero'
 import { PnlViewNav } from '@/components/finance/PnlViewNav'
-import { toast } from 'sonner'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -114,82 +113,59 @@ export default function ProfitLossPage() {
 
         {txLoading && <span className="text-xs text-muted-foreground animate-pulse">Loading transactions…</span>}
         <div className="ml-auto flex items-center gap-2" data-print-hide>
-          <Button
-            variant="outline"
-            size="sm"
+          <PdfExportButton
             disabled={loading}
-            onClick={async () => {
-              try {
-                // Build structured data for PDF table
-                const columns = [
-                  { header: 'Category', key: 'category', width: 0.5, align: 'left' as const },
-                  { header: '', key: 'count', width: 0.15, align: 'right' as const },
-                  { header: 'Amount', key: 'amount', width: 0.35, align: 'right' as const, format: 'currency' as const },
-                ]
+            title={`P&L - ${label}`}
+            notes={`Profit & Loss report for ${label}. Income: $${totalIncome.toFixed(2)} · Expenses: $${totalExpenses.toFixed(2)} · Net: $${netProfit.toFixed(2)}`}
+            buildRequest={() => {
+              // Build structured data for PDF table
+              const columns = [
+                { header: 'Category', key: 'category', width: 0.5, align: 'left' as const },
+                { header: '', key: 'count', width: 0.15, align: 'right' as const },
+                { header: 'Amount', key: 'amount', width: 0.35, align: 'right' as const, format: 'currency' as const },
+              ]
 
-                const allRows: Record<string, string | number>[] = [
-                  // Income section
-                  ...incomeGroups.map(g => ({
-                    category: g.label,
-                    count: g.count,
-                    amount: g.totalPeriod,
-                  })),
-                  { category: 'Total Income', count: '', amount: totalIncome },
-                  // Spacer
-                  { category: '', count: '', amount: '' },
-                  // Expenses section
-                  ...expenseGroups.map(g => ({
-                    category: g.label,
-                    count: g.count,
-                    amount: g.totalPeriod,
-                  })),
-                  { category: 'Total Expenses', count: '', amount: totalExpenses },
-                ]
+              const allRows: Record<string, string | number>[] = [
+                // Income section
+                ...incomeGroups.map(g => ({
+                  category: g.label,
+                  count: g.count,
+                  amount: g.totalPeriod,
+                })),
+                { category: 'Total Income', count: '', amount: totalIncome },
+                // Spacer
+                { category: '', count: '', amount: '' },
+                // Expenses section
+                ...expenseGroups.map(g => ({
+                  category: g.label,
+                  count: g.count,
+                  amount: g.totalPeriod,
+                })),
+                { category: 'Total Expenses', count: '', amount: totalExpenses },
+              ]
 
-                if (estimatedTax > 0) {
-                  allRows.push({ category: 'Estimated Tax (ATO)', count: '', amount: estimatedTax })
-                }
+              if (estimatedTax > 0) {
+                allRows.push({ category: 'Estimated Tax (ATO)', count: '', amount: estimatedTax })
+              }
 
-                allRows.push(
-                  { category: '', count: '', amount: '' },
-                  { category: 'Net Profit / Loss', count: '', amount: netProfit },
-                )
+              allRows.push(
+                { category: '', count: '', amount: '' },
+                { category: 'Net Profit / Loss', count: '', amount: netProfit },
+              )
 
-                const res = await fetch('/api/documents/generate', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    type: 'table',
-                    meta: {
-                      title: 'Profit & Loss',
-                      subtitle: 'Income and expenses for the selected period',
-                      dateRange: label,
-                      generatedAt: new Date().toLocaleString('en-AU', { timeZone: familyTimezone }),
-                    },
-                    columns,
-                    rows: allRows,
-                    saveToVault: {
-                      title: `P&L - ${label}`,
-                      category: 'financial',
-                      notes: `Profit & Loss report for ${label}. Income: $${totalIncome.toFixed(2)} · Expenses: $${totalExpenses.toFixed(2)} · Net: $${netProfit.toFixed(2)}`,
-                    },
-                  }),
-                })
-
-                if (!res.ok) {
-                  const err = await res.json().catch(() => ({ error: 'Export failed' }))
-                  throw new Error(err.error ?? 'Export failed')
-                }
-
-                toast.success('P&L report saved to Document Vault')
-              } catch (err) {
-                toast.error(err instanceof Error ? err.message : 'Failed to export PDF')
+              return {
+                type: 'table',
+                meta: {
+                  title: 'Profit & Loss',
+                  subtitle: 'Income and expenses for the selected period',
+                  dateRange: label,
+                  generatedAt: new Date().toLocaleString('en-AU', { timeZone: familyTimezone }),
+                },
+                columns,
+                rows: allRows,
               }
             }}
-          >
-            <FileOutput className="h-3.5 w-3.5" />
-            PDF
-          </Button>
+          />
           <PrintButton
             printRef={printRef}
             reportTitle="Profit & Loss"
