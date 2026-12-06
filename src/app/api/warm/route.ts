@@ -12,12 +12,11 @@ import { scopeDateRange } from '@/hooks/meal-plan/types'
  * GET /api/warm
  *
  * Returns data the service worker can use to pre-cache content for offline use.
- * recipeIds/recipeImages/warmPages need no auth — they only contain IDs and
- * URLs already accessible from the client. apiUrls is computed from the
+ * Requires a session; everything is scoped to the user's family (notes also
+ * exclude other members' private notes). apiUrls is computed from the
  * session user's settings (timezone, weekStartsOn, calendar toggles) so each
  * URL byte-matches the request the corresponding view makes — a warmed cache
- * entry only serves offline if the URLs are identical. Without a session,
- * apiUrls is empty.
+ * entry only serves offline if the URLs are identical.
  *
  * Response:
  * {
@@ -33,8 +32,12 @@ async function _GET() {
   const session = await auth()
   const user = session?.user as SessionUser | undefined
 
+  if (!user?.id || !user.familyId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   let apiUrls: string[] = []
-  if (user?.id) {
+  {
     const timezone = user.timezone ?? 'UTC'
     const weekStartsOn = (user.weekStartsOn === 0 ? 0 : 1) as 0 | 1
     const [fullUser, lists] = await Promise.all([
@@ -71,12 +74,10 @@ async function _GET() {
 
   // Newest first, capped at 200 to bound the SW warm pass
   const recipes = await prisma.recipe.findMany({
+    where: { familyId: user.familyId },
     orderBy: { createdAt: 'desc' },
     take: 200,
-    select: {
-      id: true,
-      image: true,
-    },
+    select: { id: true, image: true },
   })
 
   const recipeIds = recipes.map((r) => r.id)
