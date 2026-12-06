@@ -548,6 +548,16 @@ export const HELP_CONTENT: Record<string, HelpPage> = {
         ],
       },
       {
+        title: 'Viewing Documents',
+        items: [
+          'Click a document to open it in the viewer. The download icon at the top right saves the original file to your device.',
+          'PDFs: on a computer they open in the browser\'s own PDF viewer (zoom, search, print). On a phone the page is shown inside the app — use the arrows above the page to move between pages.',
+          'Word (.docx) and Excel (.xlsx, .xls) files show a read-only preview, with every sheet of a workbook shown. Formatting is simplified — download the file to see it exactly as written.',
+          'Text, Markdown and CSV files can be edited in place: click Edit, make your changes, then Save.',
+          'PowerPoint and other file types can\'t be previewed — the viewer offers "Download to view" so you can open them in their own app.',
+        ],
+      },
+      {
         title: 'Scan with Camera',
         items: [
           'In the Upload dialog, click "Scan with camera" to photograph a document with your phone (or pick an image on desktop).',
@@ -1519,6 +1529,8 @@ export const HELP_CONTENT: Record<string, HelpPage> = {
       {
         title: 'Export',
         items: [
+          'Click "PDF" to download the report as a formatted PDF to your device (works on phones too).',
+          'Use the ▾ arrow beside "PDF" and choose "Save to Document Vault" to store the PDF in Documents (Financial category) instead of downloading it — the confirmation has an "Open" link to jump straight there.',
           'Use the Print button for a printer-friendly version.',
           'Use the Excel button to download the report as a spreadsheet.',
         ],
