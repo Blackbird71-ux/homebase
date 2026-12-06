@@ -35,7 +35,9 @@ export function PdfRenderer({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [totalPages, setTotalPages] = useState(0)
-  const pdfDocRef = useRef<PDFDocumentProxy | null>(null)
+  // State copy of the loaded doc so the render effect re-runs once loading
+  // finishes (the ref alone doesn't trigger it; first page stayed blank).
+  const [loadedDoc, setLoadedDoc] = useState<PDFDocumentProxy | null>(null)
   const renderTaskRef = useRef<{ cancel?: () => void } | null>(null)
   const viewportRef = useRef<{ width: number; height: number; scale: number } | null>(null)
 
@@ -60,7 +62,7 @@ export function PdfRenderer({
         const pdf = await pdfjsLib.getDocument({ url }).promise
         if (cancelled) return
 
-        pdfDocRef.current = pdf
+        setLoadedDoc(pdf)
         setTotalPages(pdf.numPages)
         onPagesLoaded?.(pdf.numPages)
       } catch (err) {
@@ -128,7 +130,7 @@ export function PdfRenderer({
     let cancelled = false
 
     async function renderPage() {
-      const pdf = pdfDocRef.current
+      const pdf = loadedDoc
       if (!pdf) return
 
       const canvas = canvasRef.current
@@ -184,7 +186,7 @@ export function PdfRenderer({
         renderTaskRef.current.cancel()
       }
     }
-  }, [page, zoom, onPageRender, buildTextLayer])
+  }, [page, zoom, onPageRender, buildTextLayer, loadedDoc])
 
   if (error) {
     return (

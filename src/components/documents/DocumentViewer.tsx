@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useSyncExternalStore } from 'react'
 import {
   Drawer,
   DrawerContent,
@@ -12,6 +12,7 @@ import { SecureUnlockDialog } from '@/components/shared/SecureUnlockDialog'
 import { DocumentTextEditor } from './DocumentTextEditor'
 import { PdfAnnotationViewer } from './PdfAnnotationViewer'
 import { PdfFormFiller } from './PdfFormFiller'
+import { PdfRenderer } from './PdfRenderer'
 import {
   Download,
   Loader2,
@@ -31,6 +32,16 @@ interface DocumentViewerProps {
   document: DocumentData
 }
 
+// Phone browsers (Android Chrome, iPhone Safari) don't render a PDF inside an
+// <iframe> — they show a placeholder with an "Open" button. There we draw the
+// PDF ourselves with pdf.js; desktop keeps the browser's built-in viewer.
+const noopSubscribe = () => () => {}
+function browserShowsPdfInline() {
+  const nav = navigator as Navigator & { pdfViewerEnabled?: boolean }
+  if (nav.pdfViewerEnabled === false) return false
+  return !/Android|iPhone|iPod/i.test(nav.userAgent)
+}
+
 type ViewerMode = 'loading' | 'pdf' | 'docx' | 'xlsx' | 'text' | 'image' | 'unsupported' | 'error'
 
 export function DocumentViewer({ open, onOpenChange, document }: DocumentViewerProps) {
@@ -44,6 +55,8 @@ export function DocumentViewer({ open, onOpenChange, document }: DocumentViewerP
   const [annotateMode, setAnnotateMode] = useState(false)
   const [formMode, setFormMode] = useState(false)
   const [hasFormFields, setHasFormFields] = useState(false)
+  const [pdfPage, setPdfPage] = useState(1)
+  const inlinePdf = useSyncExternalStore(noopSubscribe, browserShowsPdfInline, () => true)
 
   const mimeType = document.mimeType || ''
   const ext = document.fileName.split('.').pop()?.toLowerCase() || ''
@@ -179,6 +192,7 @@ export function DocumentViewer({ open, onOpenChange, document }: DocumentViewerP
           setAnnotateMode(false)
           setFormMode(false)
           setHasFormFields(false)
+          setPdfPage(1)
         }
         onOpenChange(open)
       }}>
@@ -279,12 +293,24 @@ export function DocumentViewer({ open, onOpenChange, document }: DocumentViewerP
               />
             )}
 
-            {isViewMode && (
+            {isViewMode && inlinePdf && (
               <iframe
                 src={viewUrl}
                 className="w-full h-full"
                 title={document.title}
               />
+            )}
+
+            {isViewMode && !inlinePdf && (
+              <div className="h-full p-2">
+                <PdfRenderer
+                  url={viewUrl}
+                  zoom={2}
+                  page={pdfPage}
+                  onPageChange={setPdfPage}
+                  showTextLayer={false}
+                />
+              </div>
             )}
 
             {mode === 'image' && (
