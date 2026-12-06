@@ -1,11 +1,13 @@
 'use client'
 
+import { useMemo } from 'react'
 import Link from 'next/link'
 import { CalendarIcon, TagIcon, FolderIcon, Trash2Icon, EditIcon, LockIcon, UsersIcon, ShieldCheckIcon, ArchiveIcon, ArchiveRestoreIcon, PinIcon, PinOffIcon } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { formatInTz } from '@/lib/timezone'
 import { useFamilyTimezone } from '@/hooks/useFamilyTimezone'
+import { sanitizeHtml } from '@/lib/sanitize-html'
 
 interface NoteCardProps {
   id: string
@@ -47,6 +49,8 @@ export function NoteCard({
   const tz = useFamilyTimezone()
   const formattedDate = formatInTz(new Date(updatedAt), tz, { day: 'numeric', month: 'short', year: 'numeric' })
   const isRecentlyUpdated = !isArchived && new Date(updatedAt).getTime() > Date.now() - 7 * 24 * 60 * 60 * 1000
+  const safeTitle = useMemo(() => sanitizeHtml(title), [title])
+  const safeContent = useMemo(() => sanitizeHtml(content || ''), [content])
 
 
   return (
@@ -57,7 +61,7 @@ export function NoteCard({
             <div className="flex justify-between items-start gap-2">
               <CardTitle
                 className="text-sm line-clamp-2 flex-1 [&_*]:leading-snug"
-                dangerouslySetInnerHTML={{ __html: title }}
+                dangerouslySetInnerHTML={{ __html: safeTitle }}
               />
               <div className="flex items-center gap-1 shrink-0">
                 {isArchived && (
@@ -108,7 +112,7 @@ export function NoteCard({
             {isSecured ? (
               <div className="relative overflow-hidden">
                 <div className="text-xs text-muted-foreground line-clamp-2 blur-sm select-none [&_h1]:text-xs [&_h1]:font-semibold [&_h2]:text-xs [&_h2]:font-semibold [&_h3]:text-xs [&_h3]:font-semibold [&_*]:!my-0 [&_ul]:pl-4 [&_ol]:pl-4"
-                  dangerouslySetInnerHTML={{ __html: content || '' }}
+                  dangerouslySetInnerHTML={{ __html: safeContent }}
                 />
                 <div className="absolute inset-0 flex items-center justify-center">
                   <span className="text-xs font-medium text-muted-foreground bg-background/80 px-2 py-1 rounded-full backdrop-blur-sm">
@@ -119,7 +123,7 @@ export function NoteCard({
             ) : content ? (
               <div
                 className="text-xs text-muted-foreground line-clamp-2 [&_h1]:text-xs [&_h1]:font-semibold [&_h2]:text-xs [&_h2]:font-semibold [&_h3]:text-xs [&_h3]:font-semibold [&_*]:!my-0 [&_ul]:pl-4 [&_ol]:pl-4"
-                dangerouslySetInnerHTML={{ __html: content }}
+                dangerouslySetInnerHTML={{ __html: safeContent }}
               />
             ) : (
               <p className="text-xs text-muted-foreground italic">No content</p>

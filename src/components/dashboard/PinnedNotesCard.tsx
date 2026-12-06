@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { StickyNote, Folder, ShieldCheck, ArrowRight } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatInTz } from '@/lib/timezone'
+import { sanitizeHtml } from '@/lib/sanitize-html'
 import type { PinnedNoteSummary } from '@/types'
 
 export function PinnedNotesCard({
@@ -45,7 +46,7 @@ export function PinnedNotesCard({
                   {/* Note titles are stored as HTML by the notes editor */}
                   <span
                     className="text-sm font-medium truncate [&_*]:inline [&_*]:!my-0"
-                    dangerouslySetInnerHTML={{ __html: note.title }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(note.title) }}
                   />
                   <span className="shrink-0 text-xs text-muted-foreground">
                     {formatInTz(new Date(note.updatedAt), timezone, { day: 'numeric', month: 'short' })}
@@ -59,7 +60,7 @@ export function PinnedNotesCard({
                 ) : note.content ? (
                   <div
                     className="text-xs text-muted-foreground line-clamp-2 [&_h1]:text-xs [&_h2]:text-xs [&_h3]:text-xs [&_*]:!my-0 [&_ul]:pl-4 [&_ol]:pl-4"
-                    dangerouslySetInnerHTML={{ __html: note.content }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(note.content) }}
                   />
                 ) : (
                   <p className="text-xs text-muted-foreground italic">No content</p>

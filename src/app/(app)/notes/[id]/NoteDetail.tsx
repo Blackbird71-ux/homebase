@@ -12,6 +12,7 @@ import { CalendarIcon, FolderIcon, TagIcon, EditIcon, Trash2Icon, ArrowLeftIcon,
 import { formatInTz } from '@/lib/timezone'
 import { useFamilyTimezone } from '@/hooks/useFamilyTimezone'
 import { toast } from 'sonner'
+import { sanitizeHtml } from '@/lib/sanitize-html'
 
 interface NoteDetailProps {
   note: {
@@ -312,7 +313,7 @@ export function NoteDetail({ note, tagColors }: NoteDetailProps) {
         <div className="flex items-center gap-2">
               <h1
                 className="text-2xl font-bold"
-                dangerouslySetInnerHTML={{ __html: note.title }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(note.title) }}
               />
               {note.isPinned && (
                 <span className="inline-flex items-center gap-1 text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full">
@@ -451,7 +452,7 @@ export function NoteDetail({ note, tagColors }: NoteDetailProps) {
         <CardContent>
           <div 
             className="prose prose-sm dark:prose-invert max-w-none"
-            dangerouslySetInnerHTML={{ __html: note.content }}
+            dangerouslySetInnerHTML={{ __html: sanitizeHtml(note.content) }}
           />
         </CardContent>
       </Card>
