@@ -5,6 +5,8 @@ import { StickyNote, Users, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { StickyNoteData, StickyNoteScope } from '@/types'
+import { OFFLINE_QUEUE_FLUSHED } from '@/lib/offline-queue'
+import { STICKY_NOTE_SCOPE, clearQueuedStickyNote, pendingStickyNote, queueStickyNoteSave } from '@/lib/sticky-note-offline'
 
 const SAVE_DELAY_MS = 800
 const MAX_LENGTH = 10_000 // mirrors STICKY_NOTE_MAX_LENGTH (server-only module)
@@ -17,7 +19,9 @@ export function StickyNoteCard({
   scope: StickyNoteScope
 }) {
   const [content, setContent] = useState(note.content)
-  const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
+  const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'offline'>('idle')
+  // True while there is text the server doesn't have yet: unsaved typing, or a
+  // save waiting in the offline queue. Server content is not adopted meanwhile.
   const dirty = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const latest = useRef(note.content)
@@ -30,19 +34,67 @@ export function StickyNoteCard({
     }
   }, [note.content])
 
-  async function save(value: string, keepalive = false) {
-    setStatus('saving')
+  // An edit made offline and not yet synced wins over the (older) server copy —
+  // e.g. after reloading the page while still offline.
+  useEffect(() => {
+    let cancelled = false
+    void pendingStickyNote(scope).then((pending) => {
+      if (cancelled || pending === null || dirty.current) return
+      dirty.current = true
+      latest.current = pending
+      setContent(pending)
+      setStatus('offline')
+    })
+    return () => { cancelled = true }
+  }, [scope])
+
+  // Queued save reached the server — server content may be adopted again.
+  useEffect(() => {
+    function handleFlushed(e: Event) {
+      const { listIds } = (e as CustomEvent<{ listIds: string[] }>).detail
+      if (!listIds.includes(STICKY_NOTE_SCOPE) || timer.current) return
+      void pendingStickyNote(scope).then((pending) => {
+        if (pending !== null) return // this scope's save is still queued
+        dirty.current = false
+        setStatus((s) => (s === 'offline' ? 'saved' : s))
+      })
+    }
+    window.addEventListener(OFFLINE_QUEUE_FLUSHED, handleFlushed)
+    return () => window.removeEventListener(OFFLINE_QUEUE_FLUSHED, handleFlushed)
+  }, [scope])
+
+  // Offline (or the request never reached the server): keep the edit in the
+  // offline queue; the global flusher sends it on reconnect.
+  async function saveOffline(value: string) {
     try {
-      const res = await fetch('/api/dashboard/sticky-note', {
+      await queueStickyNoteSave(scope, value)
+      setStatus('offline')
+    } catch {
+      setStatus('idle')
+      toast.error('Failed to save note offline — storage unavailable.')
+    }
+  }
+
+  async function save(value: string, keepalive = false) {
+    if (!navigator.onLine) return saveOffline(value)
+    setStatus('saving')
+    let res: Response
+    try {
+      res = await fetch('/api/dashboard/sticky-note', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scope, content: value }),
         keepalive,
       })
+    } catch {
+      return saveOffline(value) // network failure
+    }
+    try {
       if (!res.ok) {
         const json = await res.json().catch(() => ({}))
         throw new Error(json?.error ?? 'Failed to save note')
       }
+      await clearQueuedStickyNote(scope) // an older offline save must not replay over this one
       if (latest.current === value) dirty.current = false
       setStatus('saved')
     } catch (err) {
@@ -83,7 +135,7 @@ export function StickyNoteCard({
             {scope === 'shared' ? 'Family Note' : 'My Note'}
           </CardTitle>
           <span className="flex items-center gap-1 text-xs text-muted-foreground">
-            {status === 'saving' ? 'Saving…' : status === 'saved' ? 'Saved' : null}
+            {status === 'saving' ? 'Saving…' : status === 'saved' ? 'Saved' : status === 'offline' ? 'Saved offline' : null}
             {scope === 'shared'
               ? <Users className="h-3 w-3" aria-label="Shared with family" />
               : <Lock className="h-3 w-3" aria-label="Just me" />}
