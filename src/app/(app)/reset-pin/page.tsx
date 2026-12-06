@@ -9,6 +9,18 @@ import { Label } from '@/components/ui/label'
 import { Lock, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
+// Where to send the user after a successful reset. Reads the (signed) token's
+// payload only to pick a page — the server verified it on confirm.
+function itemHref(token: string | null): string {
+  try {
+    const { entityType, entityId } = JSON.parse(atob((token ?? '').split('.')[0].replace(/-/g, '+').replace(/_/g, '/')))
+    if (entityType === 'contact') return '/contacts'
+    if (entityType === 'document') return '/documents'
+    if (entityType === 'note' && typeof entityId === 'string') return `/notes/${encodeURIComponent(entityId)}`
+  } catch { /* fall through */ }
+  return '/'
+}
+
 function ResetPinForm() {
   const searchParams = useSearchParams()
   const router = useRouter()
@@ -85,8 +97,8 @@ function ResetPinForm() {
             </CardDescription>
           </CardHeader>
           <CardContent className="flex justify-center">
-            <Button onClick={() => router.push('/')}>
-              Go to Home
+            <Button onClick={() => router.push(itemHref(token))}>
+              {itemHref(token) === '/' ? 'Go to Home' : 'Back to item'}
             </Button>
           </CardContent>
         </Card>

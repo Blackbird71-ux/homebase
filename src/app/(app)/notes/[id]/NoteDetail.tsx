@@ -13,6 +13,7 @@ import { formatInTz } from '@/lib/timezone'
 import { useFamilyTimezone } from '@/hooks/useFamilyTimezone'
 import { toast } from 'sonner'
 import { sanitizeHtml } from '@/lib/sanitize-html'
+import { ForgotPinReset } from '@/components/shared/ForgotPinReset'
 
 interface NoteDetailProps {
   note: {
@@ -290,6 +291,9 @@ export function NoteDetail({ note, tagColors }: NoteDetailProps) {
                   </span>
                 )}
               </Button>
+              <div className="flex flex-col">
+                <ForgotPinReset entityType="note" entityId={note.id} />
+              </div>
             </CardContent>
           </Card>
         </div>
