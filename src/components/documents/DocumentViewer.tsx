@@ -191,7 +191,7 @@ export function DocumentViewer({ open, onOpenChange, document }: DocumentViewerP
         onOpenChange(open)
       }}>
         <DrawerContent className="sm:max-w-[900px]" showCloseButton={true}>
-          <DrawerHeader className="flex flex-row items-center justify-between shrink-0 border-b border-border px-4 py-2 gap-2 min-h-0">
+          <DrawerHeader className="flex flex-row items-center justify-between shrink-0 border-b border-border pl-4 pr-12 py-2 gap-2 min-h-0">
             <div className="flex items-center gap-2 min-w-0">
               <DrawerTitle className="text-sm truncate">{document.title}</DrawerTitle>
               <span className="text-[10px] text-muted-foreground shrink-0">
