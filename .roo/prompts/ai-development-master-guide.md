@@ -332,7 +332,7 @@ Keep previous Docker image tagged for `docker compose up --no-build` rollback.
 | **Auth** | NextAuth.js v4 | Google OAuth (Memories), Credentials Provider (HomeBase) |
 | **Database** | SQLite via Prisma ORM (better-sqlite3) | Single file, location controlled by `DATA_PATH` env var |
 | **UI** | Tailwind CSS + shadcn/ui (HomeBase) | Lucide React icons; **Luxon** for dates/timezones (date-fns retired) |
-| **Forms** | react-hook-form + zod | Form validation |
+| **Forms** | Controlled components (`useState`) — no form library | Check required fields in the component before submit, and validate again in the API route handler. react-hook-form was unused and removed (Dec 2026) — do not reintroduce it |
 | **Drag & Drop** | @dnd-kit | Lists, reordering |
 | **Icons** | Lucide React | |
 | **Dates** | **Luxon** (`DateTime` with explicit zone) | Date manipulation and timezone handling. Wrapped by `src/lib/timezone.ts` helpers — app code calls the helpers, never Luxon/`Date` directly. date-fns is retired. See AGENTS.md §Timezone and QA.md §12.20 |
