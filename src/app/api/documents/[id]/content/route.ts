@@ -7,6 +7,7 @@ import type { SessionUser } from '@/types'
 import { getUnlockCookieName, isUnlockTokenValid } from '@/lib/secure-unlock'
 import { readFile, writeFile } from 'fs/promises'
 import { join } from 'path'
+import { documentKind } from '@/lib/document-kind'
 
 // Dynamic imports for document parsing libraries
 let mammoth: typeof import('mammoth') | null = null
@@ -65,15 +66,11 @@ async function _GET(
 
   try {
     const filePath = join(/*turbopackIgnore: true*/ process.cwd(), 'data', 'documents', document.fileName)
-    const mimeType = document.mimeType || ''
+    const kind = documentKind(document.mimeType, document.fileName)
     const ext = document.fileName.split('.').pop()?.toLowerCase() || ''
 
     // Word documents (.docx)
-    if (
-      mimeType.includes('word') ||
-      mimeType.includes('officedocument') ||
-      ext === 'docx'
-    ) {
+    if (kind === 'word') {
       const mammothLib = await getMammoth()
       const buffer = await readFile(filePath)
       const result = await mammothLib.convertToHtml({ buffer })
@@ -85,12 +82,7 @@ async function _GET(
     }
 
     // Excel documents (.xlsx, .xls)
-    if (
-      mimeType.includes('spreadsheet') ||
-      mimeType.includes('excel') ||
-      ext === 'xlsx' ||
-      ext === 'xls'
-    ) {
+    if (kind === 'excel') {
       const xlsxLib = await getXLSX()
       const buffer = await readFile(filePath)
       const workbook = xlsxLib.read(buffer, { type: 'buffer' })
@@ -113,12 +105,7 @@ async function _GET(
     }
 
     // Text files (.txt, .md, .csv, etc.)
-    if (
-      mimeType.startsWith('text/') ||
-      ext === 'txt' ||
-      ext === 'md' ||
-      ext === 'csv'
-    ) {
+    if (kind === 'text') {
       const content = await readFile(filePath, 'utf-8')
       return NextResponse.json({
         text: content,

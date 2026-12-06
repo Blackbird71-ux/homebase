@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { DocumentData } from './DocumentCard'
+import { documentKind } from '@/lib/document-kind'
 
 interface DocumentViewerProps {
   open: boolean
@@ -56,11 +57,12 @@ export function DocumentViewer({ open, onOpenChange, document }: DocumentViewerP
     setHasFormFields(false)
 
     // Determine viewer mode from mime type and extension
-    const isPdf = mimeType === 'application/pdf' || ext === 'pdf'
-    const isWord = mimeType.includes('word') || mimeType.includes('officedocument') || ext === 'docx'
-    const isExcel = mimeType.includes('spreadsheet') || mimeType.includes('excel') || ext === 'xlsx' || ext === 'xls'
-    const isText = mimeType.startsWith('text/') || ext === 'txt' || ext === 'md' || ext === 'csv'
-    const isImage = mimeType.startsWith('image/')
+    const kind = documentKind(mimeType, document.fileName)
+    const isPdf = kind === 'pdf'
+    const isWord = kind === 'word'
+    const isExcel = kind === 'excel'
+    const isText = kind === 'text'
+    const isImage = kind === 'image'
 
     if (isPdf) {
       setMode('pdf')
