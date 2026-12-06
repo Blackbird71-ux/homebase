@@ -6,6 +6,7 @@ import { Loader2, Save, Download, FileText, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import type { DetectedFormField } from '@/lib/pdf/form-fields'
+import { downloadBlob } from '@/lib/download-blob'
 
 interface PdfFormFillerProps {
   pdfUrl: string
@@ -106,14 +107,7 @@ export function PdfFormFiller({ pdfUrl, documentId, documentTitle }: PdfFormFill
       }
 
       const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      const a = window.document.createElement('a')
-      a.href = url
-      a.download = `${documentTitle.replace(/[^a-zA-Z0-9 _-]/g, '')}-filled.pdf`
-      window.document.body.appendChild(a)
-      a.click()
-      window.document.body.removeChild(a)
-      URL.revokeObjectURL(url)
+      downloadBlob(blob, `${documentTitle.replace(/[^a-zA-Z0-9 _-]/g, '')}-filled.pdf`)
       toast.success('Filled PDF downloaded')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to download form')

@@ -33,6 +33,7 @@ import { toast } from 'sonner'
 import { useFamilyTimezone } from '@/hooks/useFamilyTimezone'
 import type { DocumentData } from './DocumentCard'
 import type { PdfSection } from '@/lib/pdf/generate'
+import { downloadBlob } from '@/lib/download-blob'
 
 const CATEGORY_LABELS: Record<string, string> = {
   financial: 'Financial',
@@ -281,14 +282,7 @@ export function GeneratePdfDialog({ open, onOpenChange, onGenerated, prefill }: 
       } else {
         // Return as download
         const blob = await res.blob()
-        const url = URL.createObjectURL(blob)
-        const a = window.document.createElement('a')
-        a.href = url
-        a.download = `${title.replace(/[^a-zA-Z0-9 _-]/g, '')}.pdf`
-        window.document.body.appendChild(a)
-        a.click()
-        window.document.body.removeChild(a)
-        URL.revokeObjectURL(url)
+        downloadBlob(blob, `${title.replace(/[^a-zA-Z0-9 _-]/g, '')}.pdf`)
         toast.success('PDF downloaded')
       }
 

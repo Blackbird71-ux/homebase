@@ -9,6 +9,7 @@ import type { PdfAnnotation, PdfAnnotationSet, AnnotationTool } from '@/types/pd
 import { Download, FileOutput, Loader2, PenTool } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { downloadBlob } from '@/lib/download-blob'
 
 interface PdfAnnotationViewerProps {
   /** URL to fetch the PDF from */
@@ -248,15 +249,8 @@ export function PdfAnnotationViewer({ pdfUrl, documentId, documentTitle }: PdfAn
       } else {
         // Download the annotated PDF
         const blob = await res.blob()
-        const url = URL.createObjectURL(blob)
         const safeName = (documentTitle || 'document').replace(/[^a-zA-Z0-9 _-]/g, '')
-        const a = window.document.createElement('a')
-        a.href = url
-        a.download = `${safeName}-annotated.pdf`
-        window.document.body.appendChild(a)
-        a.click()
-        window.document.body.removeChild(a)
-        URL.revokeObjectURL(url)
+        downloadBlob(blob, `${safeName}-annotated.pdf`)
         toast.success('Annotated PDF downloaded')
       }
     } catch (err) {

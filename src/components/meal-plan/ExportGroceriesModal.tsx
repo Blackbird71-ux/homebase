@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { ShoppingCartIcon, CheckIcon, PlusIcon, CheckCheckIcon, MinusIcon, TypeIcon, ClipboardIcon, DownloadIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { isLikelyHeading } from '@/lib/ingredient-helpers'
+import { downloadBlob } from '@/lib/download-blob'
 
 interface PreviewIngredient {
   text: string
@@ -219,12 +220,7 @@ export function ExportGroceriesModal({
       }
     }
     const blob = new Blob([rows.join('\n')], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'shopping-list.csv'
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadBlob(blob, 'shopping-list.csv')
   }
 
   async function save(mode: 'replace' | 'append') {

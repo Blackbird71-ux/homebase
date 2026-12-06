@@ -1,4 +1,5 @@
 import { formatInTz } from '@/lib/timezone'
+import { downloadBlob } from '@/lib/download-blob'
 
 export interface DatePreset { label: string; from: string; to: string }
 
@@ -98,10 +99,5 @@ export function exportCsv(data: LedgerData) {
   ].join('\n')
 
   const blob = new Blob([lines], { type: 'text/csv;charset=utf-8;' })
-  const url  = URL.createObjectURL(blob)
-  const a    = document.createElement('a')
-  a.href     = url
-  a.download = `ledger-${data.category.name.replace(/[^a-z0-9]/gi, '-').toLowerCase()}-${data.dateFrom}-to-${data.dateTo}.csv`
-  a.click()
-  URL.revokeObjectURL(url)
+  downloadBlob(blob, `ledger-${data.category.name.replace(/[^a-z0-9]/gi, '-').toLowerCase()}-${data.dateFrom}-to-${data.dateTo}.csv`)
 }

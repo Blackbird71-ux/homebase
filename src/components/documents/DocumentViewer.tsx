@@ -25,6 +25,7 @@ import {
 import { toast } from 'sonner'
 import type { DocumentData } from './DocumentCard'
 import { documentKind } from '@/lib/document-kind'
+import { downloadBlob } from '@/lib/download-blob'
 
 interface DocumentViewerProps {
   open: boolean
@@ -158,14 +159,7 @@ export function DocumentViewer({ open, onOpenChange, document }: DocumentViewerP
       const res = await fetch(`/api/documents/${document.id}/download`)
       if (!res.ok) throw new Error('Download failed')
       const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      const a = window.document.createElement('a')
-      a.href = url
-      a.download = document.title + '.' + document.fileName.split('.').pop()
-      window.document.body.appendChild(a)
-      a.click()
-      window.document.body.removeChild(a)
-      URL.revokeObjectURL(url)
+      downloadBlob(blob, document.title + '.' + document.fileName.split('.').pop())
     } catch {
       toast.error('Failed to download document')
     }
