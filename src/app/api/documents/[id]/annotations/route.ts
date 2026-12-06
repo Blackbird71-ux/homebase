@@ -4,11 +4,10 @@
 
 import { withRouteErrors } from '@/lib/route-errors'
 import { NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
 import type { SessionUser } from '@/types'
-import { getUnlockCookieName, isUnlockTokenValid } from '@/lib/secure-unlock'
+import { isEntityLocked } from '@/lib/secure-unlock'
 import { readFile, writeFile, mkdir } from 'fs/promises'
 import { join, dirname } from 'path'
 import type { PdfAnnotationSet } from '@/types/pdf-annotations'
@@ -29,10 +28,7 @@ async function checkAccess(documentId: string, user: SessionUser): Promise<{ ok:
 
   // Check PIN protection
   if (document.pinHash) {
-    const cookieStore = await cookies()
-    const cookieName = getUnlockCookieName('document', documentId)
-    const unlockCookie = cookieStore.get(cookieName)
-    const isUnlocked = unlockCookie?.value && isUnlockTokenValid(unlockCookie.value)
+    const isUnlocked = !(await isEntityLocked('document', documentId, user.id, document.pinHash))
 
     if (!isUnlocked) {
       return { ok: false, status: 403, error: 'Document is PIN-protected. Please unlock first.' }

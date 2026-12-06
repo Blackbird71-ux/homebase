@@ -1,6 +1,7 @@
 import { withRouteErrors } from '@/lib/route-errors'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { redactPinHash } from '@/lib/pin-redact'
 import { auth } from '@/lib/auth'
 import type { SessionUser } from '@/types'
 import { createAuditLog } from '@/lib/audit-log'
@@ -57,7 +58,7 @@ async function _PATCH(req: Request, { params }: { params: Promise<{ id: string }
     )
   }
 
-  return NextResponse.json(contact)
+  return NextResponse.json(redactPinHash(contact))
 }
 
 async function _DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {

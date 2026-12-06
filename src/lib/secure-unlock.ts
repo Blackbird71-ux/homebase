@@ -1,6 +1,8 @@
 // src/lib/secure-unlock.ts
 // Utility for PIN-based secure content protection
 
+import { createHmac, timingSafeEqual } from 'crypto'
+import { cookies } from 'next/headers'
 import bcrypt from 'bcryptjs'
 
 const SALT_ROUNDS = 10
@@ -23,28 +25,52 @@ export async function verifyPin(pin: string, hash: string): Promise<boolean> {
   return bcrypt.compare(pin, hash)
 }
 
-/**
- * Generate a secure unlock session token.
- * This is stored in the user's session/cookies to indicate
- * they've successfully unlocked a secure item.
- */
-export function generateUnlockToken(entityType: string, entityId: string): string {
-  const timestamp = Date.now()
-  const random = Math.random().toString(36).substring(2, 15)
-  return `${UNLOCK_SESSION_PREFIX}${entityType}_${entityId}_${timestamp}_${random}`
+function unlockSecret(): string {
+  const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET
+  if (!secret) throw new Error('AUTH_SECRET is not set')
+  return secret
+}
+
+function signUnlock(entityType: string, entityId: string, userId: string, expires: number): string {
+  return createHmac('sha256', unlockSecret())
+    .update(`unlock.${entityType}.${entityId}.${userId}.${expires}`)
+    .digest('base64url')
 }
 
 /**
- * Check if an unlock token is still valid (within the 15-minute window).
+ * Create the unlock token stored in the entity's unlock cookie after a correct
+ * PIN: `<expiry ms>.<HMAC>`, signed with AUTH_SECRET and bound to the entity
+ * and the user. (It used to be an unsigned timestamp — any client could forge
+ * one and bypass the PIN.)
  */
-export function isUnlockTokenValid(token: string): boolean {
-  try {
-    const parts = token.split('_')
-    const timestamp = parseInt(parts[parts.length - 2], 10)
-    return Date.now() - timestamp < UNLOCK_DURATION_MS
-  } catch {
-    return false
-  }
+export function generateUnlockToken(entityType: string, entityId: string, userId: string): string {
+  const expires = Date.now() + UNLOCK_DURATION_MS
+  return `${expires}.${signUnlock(entityType, entityId, userId, expires)}`
+}
+
+/** True when the token was issued by this server for this entity and user, and hasn't expired. */
+export function isUnlockTokenValid(token: string, entityType: string, entityId: string, userId: string): boolean {
+  const [expiresStr, sig] = token.split('.')
+  const expires = Number(expiresStr)
+  if (!sig || !Number.isFinite(expires) || Date.now() > expires) return false
+  const expected = Buffer.from(signUnlock(entityType, entityId, userId, expires))
+  const given = Buffer.from(sig)
+  return given.length === expected.length && timingSafeEqual(given, expected)
+}
+
+/**
+ * Server-only (reads the request's cookies): true when the entity has a PIN and
+ * this request carries no valid unlock cookie for it from this user.
+ */
+export async function isEntityLocked(
+  entityType: string,
+  entityId: string,
+  userId: string,
+  pinHash: string | null
+): Promise<boolean> {
+  if (!pinHash) return false
+  const token = (await cookies()).get(getUnlockCookieName(entityType, entityId))?.value
+  return !(token && isUnlockTokenValid(token, entityType, entityId, userId))
 }
 
 /**

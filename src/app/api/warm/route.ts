@@ -1,6 +1,7 @@
 import { withRouteErrors } from '@/lib/route-errors'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { noteVisibleTo } from '@/lib/note-access'
 import { auth } from '@/lib/auth'
 import type { SessionUser } from '@/types'
 import { getCachePath, isCached } from '@/lib/image-cache'
@@ -87,7 +88,7 @@ async function _GET() {
         familyId: user.familyId,
         isArchived: false,
         pinHash: null, // never cache a PIN-protected note's page on the device
-        OR: [{ isPrivate: false }, { createdBy: user.id }],
+        ...noteVisibleTo(user.id),
       },
       orderBy: { updatedAt: 'desc' },
       take: 100,

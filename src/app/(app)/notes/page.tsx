@@ -1,5 +1,6 @@
 import { requireSession } from '@/lib/auth-helpers'
 import { prisma } from '@/lib/prisma'
+import { noteVisibleTo } from '@/lib/note-access'
 import { NotesClient } from './NotesClient'
 
 async function getData(familyId: string, userId: string) {
@@ -7,10 +8,7 @@ async function getData(familyId: string, userId: string) {
     where: {
       familyId,
       // Exclude other users' private notes
-      OR: [
-        { isPrivate: false },
-        { isPrivate: true, createdBy: userId },
-      ],
+      ...noteVisibleTo(userId),
     },
     orderBy: { updatedAt: 'desc' },
     select: {
@@ -47,7 +45,7 @@ async function getData(familyId: string, userId: string) {
     notes: notes.map(note => ({
       id: note.id,
       title: note.title,
-      content: note.content,
+      content: note.pinHash ? '' : note.content, // locked: text only after unlock
       category: note.category,
       isPrivate: note.isPrivate,
       isArchived: note.isArchived,

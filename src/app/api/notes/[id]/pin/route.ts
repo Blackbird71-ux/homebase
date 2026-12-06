@@ -63,7 +63,7 @@ async function _PATCH(
   return NextResponse.json({
     id: note.id,
     title: note.title,
-    content: note.content,
+    content: note.pinHash ? '' : note.content, // locked: text only after unlock
     category: note.category,
     isPrivate: note.isPrivate,
     isArchived: note.isArchived,

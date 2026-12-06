@@ -68,7 +68,7 @@ async function _POST(
   }
 
   // Generate unlock token and set cookie
-  const token = generateUnlockToken('note', id)
+  const token = generateUnlockToken('note', id, user.id)
   const cookieName = getUnlockCookieName('note', id)
   const cookieStore = await cookies()
   

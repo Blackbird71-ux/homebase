@@ -1,6 +1,7 @@
 import { withRouteErrors } from '@/lib/route-errors'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { noteVisibleTo } from '@/lib/note-access'
 import { auth } from '@/lib/auth'
 import type { SessionUser } from '@/types'
 import { createAuditLog } from '@/lib/audit-log'
@@ -23,11 +24,12 @@ async function _PATCH(
     )
   }
 
-  // Check if note exists and belongs to user's family
+  // Check if note exists, belongs to user's family and isn't another member's private note
   const existingNote = await prisma.note.findFirst({
     where: {
       id,
       familyId: user.familyId,
+      ...noteVisibleTo(user.id),
     },
   })
 
@@ -55,7 +57,7 @@ async function _PATCH(
   return NextResponse.json({
     id: note.id,
     title: note.title,
-    content: note.content,
+    content: note.pinHash ? '' : note.content, // locked: text only after unlock
     category: note.category,
     isPrivate: note.isPrivate,
     isArchived: note.isArchived,

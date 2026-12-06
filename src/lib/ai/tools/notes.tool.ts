@@ -4,6 +4,7 @@
 
 import { registerTool } from '@/lib/ai/tool-registry'
 import { prisma } from '@/lib/prisma'
+import { noteVisibleTo } from '@/lib/note-access'
 import { SchemaType, type FunctionDeclaration } from '@google/generative-ai'
 import type { HandlerContext, HandlerResult } from '@/lib/ai/types'
 
@@ -62,20 +63,26 @@ async function queryNotesHandler(args: Record<string, unknown>, ctx: HandlerCont
   const notes = await prisma.note.findMany({
     where: {
       familyId: ctx.familyId,
-      OR: [
-        { title: { contains: query } },
-        { content: { contains: query } },
+      // Never another member's private note; a PIN-protected note matches by title only
+      AND: [
+        noteVisibleTo(ctx.user.id),
+        {
+          OR: [
+            { title: { contains: query } },
+            { AND: [{ pinHash: null }, { content: { contains: query } }] },
+          ],
+        },
       ],
     },
-    select: { id: true, title: true, content: true, createdAt: true },
+    select: { id: true, title: true, content: true, pinHash: true, createdAt: true },
     orderBy: { updatedAt: 'desc' },
     take: 10,
   })
 
   // SQLite contains is case-sensitive; do a secondary client-side filter
-  const matched = notes.filter(n =>
-    n.title.toLowerCase().includes(lower) || n.content.toLowerCase().includes(lower)
-  )
+  const matched = notes
+    .map(n => ({ ...n, content: n.pinHash ? '' : n.content })) // never reveal PIN-protected text
+    .filter(n => n.title.toLowerCase().includes(lower) || n.content.toLowerCase().includes(lower))
 
   if (matched.length === 0) {
     return { message: `No notes found matching "${query}".` }

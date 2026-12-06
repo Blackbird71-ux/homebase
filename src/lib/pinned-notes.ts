@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { noteVisibleTo } from '@/lib/note-access'
 import type { PinnedNoteSummary } from '@/types'
 
 /** How many pinned notes the dashboard Notes card shows. */
@@ -25,10 +26,7 @@ export async function getPinnedNotes(
       isPinned: true,
       isArchived: false,
       // Never return other users' private notes
-      OR: [
-        { isPrivate: false },
-        { isPrivate: true, createdBy: userId },
-      ],
+      ...noteVisibleTo(userId),
     },
     orderBy: { updatedAt: 'desc' },
     take: PINNED_NOTES_LIMIT,

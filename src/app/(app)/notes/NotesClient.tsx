@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useRouter } from 'next/navigation'
 import { PageHero } from '@/components/shared/PageHero'
 import { NoteCard } from '@/components/notes/NoteCard'
 import { NoteEditor } from '@/components/notes/NoteEditor'
@@ -38,6 +39,7 @@ interface NotesClientProps {
 type TabType = 'family' | 'private' | 'secure' | 'archived' | string
 
 export function NotesClient({ initialNotes, initialCategories, currentUserId, tagColors }: NotesClientProps) {
+  const router = useRouter()
   const [notes, setNotes] = useState(initialNotes)
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<string | null>('all')
@@ -234,6 +236,12 @@ export function NotesClient({ initialNotes, initialCategories, currentUserId, ta
 
   const handleEditNote = (id: string) => {
     const noteToEdit = notes.find(note => note.id === id)
+    // A PIN-protected note's text isn't sent to the list — edit it on its own
+    // page, which asks for the PIN first.
+    if (noteToEdit?.isSecured) {
+      router.push(`/notes/${id}`)
+      return
+    }
     if (noteToEdit) {
       setEditingNote(noteToEdit)
       setEditorOpen(true)

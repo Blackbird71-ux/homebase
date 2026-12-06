@@ -4,11 +4,10 @@
 
 import { withRouteErrors } from '@/lib/route-errors'
 import { NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
 import type { SessionUser } from '@/types'
-import { getUnlockCookieName, isUnlockTokenValid } from '@/lib/secure-unlock'
+import { isEntityLocked } from '@/lib/secure-unlock'
 import { readFile, writeFile, mkdir } from 'fs/promises'
 import { join } from 'path'
 import { randomUUID } from 'crypto'
@@ -36,10 +35,7 @@ async function _POST(
 
   // Check PIN protection
   if (document.pinHash) {
-    const cookieStore = await cookies()
-    const cookieName = getUnlockCookieName('document', id)
-    const unlockCookie = cookieStore.get(cookieName)
-    const isUnlocked = unlockCookie?.value && isUnlockTokenValid(unlockCookie.value)
+    const isUnlocked = !(await isEntityLocked('document', id, user.id, document.pinHash))
 
     if (!isUnlocked) {
       return NextResponse.json({ error: 'Document is PIN-protected. Please unlock first.' }, { status: 403 })

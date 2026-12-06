@@ -1,11 +1,11 @@
 import { withRouteErrors } from '@/lib/route-errors'
 import { NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
 import { prisma } from '@/lib/prisma'
+import { noteVisibleTo } from '@/lib/note-access'
 import { auth } from '@/lib/auth'
 import type { SessionUser } from '@/types'
 import { createAuditLog } from '@/lib/audit-log'
-import { getUnlockCookieName, isUnlockTokenValid, hashPin } from '@/lib/secure-unlock'
+import { isEntityLocked, hashPin } from '@/lib/secure-unlock'
 
 /**
  * Ensures every tag name in the given array has a corresponding Tag record
@@ -86,13 +86,7 @@ async function _GET(
   }
 
   // Check if note is PIN-protected and needs unlocking
-  let isLocked = false
-  if (note.pinHash) {
-    const cookieStore = await cookies()
-    const cookieName = getUnlockCookieName('note', id)
-    const unlockCookie = cookieStore.get(cookieName)
-    isLocked = !(unlockCookie?.value && isUnlockTokenValid(unlockCookie.value))
-  }
+  const isLocked = await isEntityLocked('note', id, user.id, note.pinHash)
 
   return NextResponse.json({
     id: note.id,
@@ -129,11 +123,12 @@ async function _PUT(
     )
   }
 
-  // Check if note exists and belongs to user's family
+  // Check if note exists, belongs to user's family and isn't another member's private note
   const existingNote = await prisma.note.findFirst({
     where: {
       id,
       familyId: user.familyId,
+      ...noteVisibleTo(user.id),
     },
   })
 
@@ -141,6 +136,15 @@ async function _PUT(
     return NextResponse.json(
       { error: 'Note not found' },
       { status: 404 }
+    )
+  }
+
+  // A PIN-protected note can only be edited — or have its PIN changed or
+  // removed — after it has been unlocked with the PIN.
+  if (await isEntityLocked('note', id, user.id, existingNote.pinHash)) {
+    return NextResponse.json(
+      { error: 'This note is PIN-protected. Unlock it first.' },
+      { status: 403 }
     )
   }
 
@@ -208,11 +212,12 @@ async function _DELETE(
   if (!user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { id } = await params
 
-  // Check if note exists and belongs to user's family
+  // Check if note exists, belongs to user's family and isn't another member's private note
   const existingNote = await prisma.note.findFirst({
     where: {
       id,
       familyId: user.familyId,
+      ...noteVisibleTo(user.id),
     },
   })
 

@@ -1,8 +1,9 @@
 import { requireSession } from '@/lib/auth-helpers'
 import { prisma } from '@/lib/prisma'
-import { cookies } from 'next/headers'
+import { PIN_SET } from '@/lib/pin-redact'
+import { noteVisibleTo } from '@/lib/note-access'
 import { notFound } from 'next/navigation'
-import { getUnlockCookieName, isUnlockTokenValid } from '@/lib/secure-unlock'
+import { isEntityLocked } from '@/lib/secure-unlock'
 import { NoteDetail } from './NoteDetail'
 
 export default async function NoteDetailPage({
@@ -14,7 +15,7 @@ export default async function NoteDetailPage({
   const { id } = await params
 
   const note = await prisma.note.findFirst({
-    where: { id, familyId: user.familyId },
+    where: { id, familyId: user.familyId, ...noteVisibleTo(user.id) },
     select: {
       id: true,
       title: true,
@@ -34,13 +35,7 @@ export default async function NoteDetailPage({
   if (!note) notFound()
 
   // Check if note is PIN-protected and needs unlocking
-  let isLocked = false
-  if (note.pinHash) {
-    const cookieStore = await cookies()
-    const cookieName = getUnlockCookieName('note', id)
-    const unlockCookie = cookieStore.get(cookieName)
-    isLocked = !(unlockCookie?.value && isUnlockTokenValid(unlockCookie.value))
-  }
+  const isLocked = await isEntityLocked('note', id, user.id, note.pinHash)
 
   // Fetch tag colors for note-scoped and general tags only
   const tags = await (prisma as any).tag.findMany({
@@ -64,7 +59,7 @@ export default async function NoteDetailPage({
     isPinned: note.isPinned,
     isSecured: !!note.pinHash,
     isLocked,
-    pinHash: note.pinHash,
+    pinHash: note.pinHash ? PIN_SET : null, // never send the real hash
     tags: note.tags ? JSON.parse(note.tags) as string[] : [],
     createdBy: note.createdBy,
     createdAt: note.createdAt.toISOString(),

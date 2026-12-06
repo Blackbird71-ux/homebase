@@ -5,6 +5,7 @@
 //  - PIN-secured notes/contacts/documents match on title/name only — never on
 //    their protected content/notes fields.
 import { prisma } from '@/lib/prisma'
+import { noteVisibleTo } from '@/lib/note-access'
 import { getFamilyTimezone } from '@/lib/family'
 import { formatInTz } from '@/lib/timezone'
 
@@ -53,7 +54,7 @@ export async function globalSearch(
           familyId,
           isArchived: false,
           AND: [
-            { OR: [{ isPrivate: false }, { createdBy: userId }] },
+            noteVisibleTo(userId),
             {
               OR: [
                 { title: { contains: q } },

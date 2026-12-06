@@ -1,6 +1,7 @@
 import { withRouteErrors } from '@/lib/route-errors'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { noteVisibleTo } from '@/lib/note-access'
 import { auth } from '@/lib/auth'
 import type { SessionUser } from '@/types'
 import { createAuditLog } from '@/lib/audit-log'
@@ -70,16 +71,13 @@ async function _GET(req: Request) {
     where: {
       familyId: user.familyId,
       // Never return other users' private notes
-      OR: [
-        { isPrivate: false },
-        { isPrivate: true, createdBy: user.id },
-      ],
+      ...noteVisibleTo(user.id),
       isArchived: archivedFilter,
       ...(search && {
         AND: [{
           OR: [
             { title: { contains: search } },
-            { content: { contains: search } },
+            { AND: [{ pinHash: null }, { content: { contains: search } }] }, // locked notes match by title only
           ],
         }],
       }),
@@ -120,7 +118,7 @@ async function _GET(req: Request) {
     filteredNotes.map(note => ({
       id: note.id,
       title: note.title,
-      content: note.content,
+      content: note.pinHash ? '' : note.content, // locked: text only after unlock
       category: note.category,
       isPrivate: note.isPrivate,
       isArchived: note.isArchived,
